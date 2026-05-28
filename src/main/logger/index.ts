@@ -18,8 +18,9 @@ export function setSecretsForRedaction(values: string[]): void {
 }
 
 export function log(level: Level, msg: string, data?: Record<string, unknown>): void {
+  const safeMsg = redactSecrets(msg, secretValues) as string;
   const line = JSON.stringify({
-    ts: new Date().toISOString(), level, msg,
+    ts: new Date().toISOString(), level, msg: safeMsg,
     ...(data ? { data: redactSecrets(data, secretValues) } : {}),
   });
   if (logPath) appendFileSync(logPath, line + '\n');

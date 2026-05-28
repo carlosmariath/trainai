@@ -22,13 +22,7 @@ function walk(v: unknown, sx: string[]): unknown {
     const out: Record<string, unknown> = {};
     for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
       if (ALWAYS_STRIP_KEYS.has(k.toLowerCase())) {
-        // Apply substring redaction first; fall back to full redaction if unchanged
-        if (typeof val === 'string' && sx.length > 0) {
-          const walked = redactString(val, sx);
-          out[k] = walked !== val ? walked : REDACTED;
-        } else {
-          out[k] = REDACTED;
-        }
+        out[k] = REDACTED;        // always full-strip, no exceptions
       } else {
         out[k] = walk(val, sx);
       }
