@@ -6,14 +6,20 @@ import type { TargetCallInput } from './types';
 import type { SecretStore } from '../secrets';
 import { renderTemplate } from './templating';
 
-function anySignal(...signals: (AbortSignal | undefined)[]): AbortSignal {
+function anySignal(...signals: (AbortSignal | undefined)[]): { signal: AbortSignal; cleanup: () => void } {
   const ac = new AbortController();
+  const handlers: Array<{ s: AbortSignal; fn: () => void }> = [];
   for (const s of signals) {
     if (!s) continue;
-    if (s.aborted) ac.abort(s.reason);
-    else s.addEventListener('abort', () => ac.abort(s.reason), { once: true });
+    if (s.aborted) { ac.abort(s.reason); break; }
+    const fn = () => ac.abort(s.reason);
+    s.addEventListener('abort', fn, { once: true });
+    handlers.push({ s, fn });
   }
-  return ac.signal;
+  const cleanup = () => {
+    for (const { s, fn } of handlers) s.removeEventListener('abort', fn);
+  };
+  return { signal: ac.signal, cleanup };
 }
 
 export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore): Promise<Result<{ text: string; status: number; latencyMs: number }, EngineError>> {
@@ -44,22 +50,23 @@ export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore
 
     const controller = new AbortController();
     const tid = setTimeout(() => controller.abort('timeout'), config.timeoutMs);
+    const { signal: combinedSignal, cleanup } = anySignal(input.signal, controller.signal);
     let resp: Response;
     try {
       const fetchInit: RequestInit = {
         method: config.method,
         headers: { 'content-type': 'application/json', ...config.headers },
         body: config.method === 'POST' ? body : null,
-        signal: anySignal(input.signal, controller.signal),
+        signal: combinedSignal,
       };
       resp = await fetch(config.url, fetchInit);
     } catch (e: unknown) {
-      clearTimeout(tid);
       if (input.signal?.aborted) return err({ category: 'cancelled' });
       lastErr = { category: 'target_timeout' };
       continue;
     } finally {
       clearTimeout(tid);
+      cleanup();
     }
 
     if (!resp.ok) {

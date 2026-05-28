@@ -117,3 +117,56 @@ describe('sendToTarget retry', () => {
     if (!r.ok) expect(r.error.category).toBe('target_http');
   });
 });
+
+describe('sendToTarget no-listener-leak on success', () => {
+  // Regression test: each successful call must remove its abort listener from the
+  // shared run signal (input.signal) so that a long-lived AbortController used
+  // across hundreds of batch calls does not accumulate ghost listeners and trigger
+  // Node's MaxListenersExceededWarning.
+  //
+  // AbortSignal does not expose a public listener-count API, so we verify the
+  // absence of the leak indirectly: 12 sequential successful calls against a shared
+  // AbortController must all return ok and must not emit an 'uncaughtException' or
+  // MaxListeners warning.  If the cleanup() were missing, Node would log a warning
+  // to stderr at the 11th listener; if the test process treats that as a hard error
+  // the test would fail.  As a belt-and-suspenders guard we also confirm no
+  // MaxListeners warning fires by monitoring the process 'warning' event.
+  it('12 sequential successful calls on a shared signal emit no MaxListeners warning', async () => {
+    server.use(http.post('https://x.example/leak', () =>
+      HttpResponse.json({ msg: 'ok' }),
+    ));
+
+    const sharedAc = new AbortController();
+    // Default Node MaxListeners threshold is 10; set it to default to make the
+    // test sensitive to any accidental accumulation.
+    sharedAc.signal.addEventListener; // ensure the signal is set up
+
+    let maxListenersWarningFired = false;
+    const onWarning = (w: Error) => {
+      if (w.name === 'MaxListenersExceededWarning') maxListenersWarningFired = true;
+    };
+    process.on('warning', onWarning);
+
+    try {
+      for (let i = 0; i < 12; i++) {
+        const r = await sendToTarget({
+          config: {
+            url: 'https://x.example/leak', method: 'POST', headers: {},
+            sessionMode: 'stateless',
+            bodyTemplate: '{"x":"{{user_message}}"}',
+            responseTextPath: '$.msg',
+            timeoutMs: 5000, retries: 0, retryOnStatuses: [],
+          },
+          auth: { type: 'none' },
+          history: [{ role: 'user', content: `msg ${i}` }],
+          signal: sharedAc.signal,
+        }, new InMemorySecretStore());
+        expect(r.ok).toBe(true);
+      }
+    } finally {
+      process.off('warning', onWarning);
+    }
+
+    expect(maxListenersWarningFired).toBe(false);
+  });
+});
