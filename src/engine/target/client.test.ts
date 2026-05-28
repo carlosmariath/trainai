@@ -55,3 +55,41 @@ describe('sendToTarget (full_history)', () => {
     if (!result.ok) expect(result.error.category).toBe('target_response_path');
   });
 });
+
+describe('sendToTarget retry', () => {
+  it('retries on 503 then succeeds', async () => {
+    let n = 0;
+    server.use(http.post('https://x.example/r', () => {
+      n++;
+      if (n < 2) return new HttpResponse(null, { status: 503 });
+      return HttpResponse.json({ out: 'ok' });
+    }));
+    const r = await sendToTarget({
+      config: {
+        url: 'https://x.example/r', method: 'POST', headers: {},
+        sessionMode: 'stateless', bodyTemplate: '{"x":"{{user_message}}"}',
+        responseTextPath: '$.out',
+        timeoutMs: 5000, retries: 2, retryOnStatuses: [503],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'hi' }],
+    }, new InMemorySecretStore());
+    expect(r.ok).toBe(true); expect(n).toBe(2);
+  });
+
+  it('gives up after max retries on 4xx (not retryable)', async () => {
+    server.use(http.post('https://x.example/r2', () => new HttpResponse(null, { status: 400 })));
+    const r = await sendToTarget({
+      config: {
+        url: 'https://x.example/r2', method: 'POST', headers: {},
+        sessionMode: 'stateless', bodyTemplate: '{}',
+        responseTextPath: '$.out',
+        timeoutMs: 5000, retries: 3, retryOnStatuses: [503],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'hi' }],
+    }, new InMemorySecretStore());
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.category).toBe('target_http');
+  });
+});
