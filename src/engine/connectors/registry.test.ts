@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ConnectorRegistry } from './registry';
+import { ConnectorRegistry, buildDefaultRegistry } from './registry';
 import type { ConnectorPlugin, LLMConnector } from './types';
 import { ok } from '../result';
 
@@ -36,5 +36,13 @@ describe('ConnectorRegistry', () => {
     const inst = r.instantiate('fake', {}, { read: async () => '' });
     const result = await inst.chat([], { model: 'm' });
     expect(result.ok).toBe(true);
+  });
+});
+
+describe('buildDefaultRegistry', () => {
+  it('contains anthropic and http-custom', () => {
+    const r = buildDefaultRegistry();
+    expect(r.get('anthropic')).toBeDefined();
+    expect(r.get('http-custom')).toBeDefined();
   });
 });

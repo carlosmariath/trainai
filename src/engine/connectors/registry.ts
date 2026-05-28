@@ -1,4 +1,6 @@
 import type { ConnectorPlugin, LLMConnector, SecretReader } from './types';
+import anthropic from './anthropic';
+import httpCustom from './http-custom';
 
 export class ConnectorRegistry {
   private plugins = new Map<string, ConnectorPlugin>();
@@ -23,4 +25,11 @@ export class ConnectorRegistry {
     if (!plugin) throw new Error(`Unknown connector: ${id}`);
     return plugin.create(settings, secrets);
   }
+}
+
+export function buildDefaultRegistry(): ConnectorRegistry {
+  const r = new ConnectorRegistry();
+  r.register(anthropic);
+  r.register(httpCustom);
+  return r;
 }
