@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { AuthConfig } from './types';
 import type { SecretReader } from '../connectors/types';
 
@@ -64,8 +65,61 @@ export class AuthResolver {
     return result;
   }
 
-  // OAuth implementation in next task
-  protected async getOauthToken(_auth: AuthConfig): Promise<string> {
-    throw new Error('not implemented');
+  protected async getOauthToken(auth: AuthConfig): Promise<string> {
+    if (auth.type !== 'oauth2_client_credentials' && auth.type !== 'oauth2_password') {
+      throw new Error('unexpected auth type');
+    }
+    const key = this.cacheKey(auth);
+    const cached = this.oauthCache.get(key);
+    if (cached && cached.expiresAt > Date.now() + 60_000) return cached.token;
+
+    const body = new URLSearchParams();
+    const headers: Record<string, string> = {
+      'content-type': 'application/x-www-form-urlencoded',
+    };
+
+    if (auth.type === 'oauth2_client_credentials') {
+      body.set('grant_type', 'client_credentials');
+      if (auth.scope) body.set('scope', auth.scope);
+      if (auth.audience) body.set('audience', auth.audience);
+      for (const [k, v] of Object.entries(auth.extra_params ?? {})) body.set(k, v);
+      const secret = await this.secrets.read(auth.client_secret_secret_ref);
+      if (auth.send_as === 'basic_header') {
+        headers['Authorization'] = 'Basic ' + Buffer.from(`${auth.client_id}:${secret}`).toString('base64');
+      } else {
+        body.set('client_id', auth.client_id);
+        body.set('client_secret', secret);
+      }
+    } else {
+      body.set('grant_type', 'password');
+      body.set('client_id', auth.client_id);
+      body.set('username', auth.username);
+      body.set('password', await this.secrets.read(auth.password_secret_ref));
+      if (auth.client_secret_secret_ref) {
+        body.set('client_secret', await this.secrets.read(auth.client_secret_secret_ref));
+      }
+      if (auth.scope) body.set('scope', auth.scope);
+    }
+
+    const resp = await fetch(auth.token_url, { method: 'POST', headers, body: body.toString() });
+    if (!resp.ok) {
+      const text = await resp.text().catch(() => '');
+      throw Object.assign(new Error(`oauth_token_fetch_failed: ${resp.status} ${text}`), { __auth: true });
+    }
+    const j = await resp.json() as { access_token: string; expires_in?: number };
+    const ttl = (j.expires_in ?? 3600) * 1000;
+    this.oauthCache.set(key, { token: j.access_token, expiresAt: Date.now() + ttl });
+    return j.access_token;
+  }
+
+  private cacheKey(auth: AuthConfig): string {
+    if (auth.type !== 'oauth2_client_credentials' && auth.type !== 'oauth2_password') return '';
+    const parts = [
+      auth.token_url, auth.client_id,
+      'scope' in auth ? auth.scope ?? '' : '',
+      'audience' in auth ? auth.audience ?? '' : '',
+      auth.type === 'oauth2_password' ? auth.username : '',
+    ];
+    return createHash('sha256').update(parts.join('|')).digest('hex');
   }
 }
