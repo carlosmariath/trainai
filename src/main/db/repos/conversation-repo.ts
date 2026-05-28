@@ -52,7 +52,7 @@ export class ConversationRepo {
   }
 
   list(): Conversation[] {
-    const rows = this.db.prepare('SELECT * FROM conversation ORDER BY created_at DESC, id DESC').all() as Row[];
+    const rows = this.db.prepare('SELECT * FROM conversation ORDER BY created_at DESC, ROWID DESC').all() as Row[];
     return rows.map(fromRow);
   }
 

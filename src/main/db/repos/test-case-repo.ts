@@ -58,7 +58,7 @@ export class TestCaseRepo {
   }
 
   list(): TestCase[] {
-    return (this.db.prepare('SELECT * FROM test_case ORDER BY created_at DESC, id DESC').all() as Row[]).map(fromRow);
+    return (this.db.prepare('SELECT * FROM test_case ORDER BY created_at DESC, ROWID DESC').all() as Row[]).map(fromRow);
   }
 
   listByConversation(conversationId: string): TestCase[] {
