@@ -10,3 +10,6 @@ release
 coverage
 playwright-report
 test-results
+*.db
+*.db-wal
+*.db-shm
