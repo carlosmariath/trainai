@@ -29,4 +29,17 @@ describe('ConversationRepo', () => {
     const list = repo.list();
     expect(list.map(c => c.title)).toEqual(['B', 'A']);
   });
+
+  it('optional fields absent when not provided', () => {
+    const c = repo.insert({
+      title: 't',
+      sourceFormat: 'json',
+      parsedTurns: [],
+      parseStrategy: 'structured-json',
+      parseWarnings: [],
+    });
+    const found = repo.findById(c.id)!;
+    expect('rawPath' in found).toBe(false);
+    expect('parsedByModel' in found).toBe(false);
+  });
 });

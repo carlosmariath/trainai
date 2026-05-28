@@ -32,4 +32,22 @@ describe('TestCaseRepo', () => {
     repo.insert({ ...sample, conversationId: convId, title: 'b' });
     expect(repo.listByConversation(convId)).toHaveLength(2);
   });
+
+  it('update merges patch and re-serializes JSON', () => {
+    const c = repo.insert({ ...sample, conversationId: convId });
+    repo.update(c.id, {
+      intent: 'changed',
+      maxTurns: 3,
+      successCriteria: [{ id: 'c2', description: 'Y', required: false }],
+    });
+    const found = repo.findById(c.id)!;
+    expect(found.intent).toBe('changed');
+    expect(found.maxTurns).toBe(3);
+    expect(found.successCriteria[0]?.id).toBe('c2');
+    expect(found.title).toBe('case');
+  });
+
+  it('update throws on missing id', () => {
+    expect(() => repo.update('nonexistent', { title: 'x' })).toThrow();
+  });
 });
