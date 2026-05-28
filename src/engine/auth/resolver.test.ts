@@ -94,3 +94,54 @@ describe('AuthResolver oauth2_client_credentials', () => {
     expect(captured).toContain('scope=read');
   });
 });
+
+describe('AuthResolver oauth2_password', () => {
+  it('builds password grant body with client_secret + scope and returns bearer token', async () => {
+    let captured: string | undefined;
+    server.use(http.post('https://auth.example/pwtoken', async ({ request }) => {
+      captured = await request.text();
+      return HttpResponse.json({ access_token: 'PWAT', expires_in: 3600 });
+    }));
+    const s = new InMemorySecretStore();
+    await s.write('pw_ref', 'hunter2');
+    await s.write('cs_ref', 'clientsecret');
+    const r = new AuthResolver(s);
+    const out = await r.resolve({
+      type: 'oauth2_password',
+      token_url: 'https://auth.example/pwtoken',
+      client_id: 'cid',
+      client_secret_secret_ref: 'cs_ref',
+      username: 'alice',
+      password_secret_ref: 'pw_ref',
+      scope: 'openid',
+    });
+    expect(out.headers.Authorization).toBe('Bearer PWAT');
+    expect(out.secretsUsed).toContain('PWAT');
+    expect(captured).toContain('grant_type=password');
+    expect(captured).toContain('client_id=cid');
+    expect(captured).toContain('username=alice');
+    expect(captured).toContain('password=hunter2');
+    expect(captured).toContain('client_secret=clientsecret');
+    expect(captured).toContain('scope=openid');
+  });
+
+  it('omits client_secret when not provided', async () => {
+    let captured: string | undefined;
+    server.use(http.post('https://auth.example/pwtoken2', async ({ request }) => {
+      captured = await request.text();
+      return HttpResponse.json({ access_token: 'PWAT2', expires_in: 3600 });
+    }));
+    const s = new InMemorySecretStore();
+    await s.write('pw_ref', 'pw');
+    const r = new AuthResolver(s);
+    const out = await r.resolve({
+      type: 'oauth2_password',
+      token_url: 'https://auth.example/pwtoken2',
+      client_id: 'cid2',
+      username: 'bob',
+      password_secret_ref: 'pw_ref',
+    });
+    expect(out.headers.Authorization).toBe('Bearer PWAT2');
+    expect(captured).not.toContain('client_secret=');
+  });
+});
