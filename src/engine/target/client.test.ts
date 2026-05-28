@@ -56,6 +56,30 @@ describe('sendToTarget (full_history)', () => {
   });
 });
 
+describe('sendToTarget session_id', () => {
+  it('sends only last user message + session_id when sessionMode=session_id', async () => {
+    let body: any;
+    server.use(http.post('https://x.example/s', async ({ request }) => {
+      body = await request.json();
+      return HttpResponse.json({ reply: 'ok' });
+    }));
+    const r = await sendToTarget({
+      config: {
+        url: 'https://x.example/s', method: 'POST', headers: {},
+        sessionMode: 'session_id',
+        bodyTemplate: '{"sid":"{{session_id}}","msg":"{{user_message}}"}',
+        responseTextPath: '$.reply',
+        timeoutMs: 5000, retries: 0, retryOnStatuses: [],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'first' }, { role: 'assistant', content: 'a' }, { role: 'user', content: 'second' }],
+      sessionId: 'sess-1',
+    }, new InMemorySecretStore());
+    expect(r.ok).toBe(true);
+    expect(body).toEqual({ sid: 'sess-1', msg: 'second' });
+  });
+});
+
 describe('sendToTarget retry', () => {
   it('retries on 503 then succeeds', async () => {
     let n = 0;
