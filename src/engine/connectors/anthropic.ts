@@ -37,6 +37,17 @@ const plugin: ConnectorPlugin = {
         const nonSystem = messages.filter(m => m.role !== 'system')
           .map(m => ({ role: m.role as 'user' | 'assistant', content: m.content }));
 
+        const wantsSchema = opts.responseFormat != null &&
+          typeof opts.responseFormat === 'object' &&
+          opts.responseFormat.type === 'json_schema';
+
+        const tools = wantsSchema ? [{
+          name: '__structured',
+          description: 'Return the structured output requested by the user.',
+          input_schema: (opts.responseFormat as any).schema as any,
+        }] : undefined;
+        const toolChoice = wantsSchema ? { type: 'tool' as const, name: '__structured' } : undefined;
+
         const params: MessageCreateParamsNonStreaming = {
           model: opts.model,
           max_tokens: opts.maxTokens ?? 1024,
@@ -44,6 +55,7 @@ const plugin: ConnectorPlugin = {
           stream: false,
           ...(opts.temperature != null ? { temperature: opts.temperature } : {}),
           ...(system != null ? { system } : {}),
+          ...(tools && toolChoice ? { tools, tool_choice: toolChoice } : {}),
         };
 
         const reqOpts: Anthropic.RequestOptions = {
@@ -53,12 +65,19 @@ const plugin: ConnectorPlugin = {
         try {
           const resp = await client.messages.create(params, reqOpts);
 
-          const text = resp.content
-            .filter((b): b is TextBlock => b.type === 'text')
-            .map(b => b.text).join('');
+          let parsed: unknown;
+          const toolBlock = resp.content.find((b: any) => b.type === 'tool_use' && b.name === '__structured');
+          if (toolBlock) parsed = (toolBlock as any).input;
+
+          const text = toolBlock
+            ? JSON.stringify(parsed)
+            : resp.content
+                .filter((b): b is TextBlock => b.type === 'text')
+                .map(b => b.text).join('');
 
           return ok({
             text,
+            ...(parsed !== undefined ? { parsed } : {}),
             usage: { inputTokens: resp.usage.input_tokens, outputTokens: resp.usage.output_tokens },
             latencyMs: Date.now() - start,
             raw: resp,
