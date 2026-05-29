@@ -1,12 +1,39 @@
 import { useEffect, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { ArrowDown, ArrowUp, CheckCircle2, GitCompare, Minus, XCircle } from 'lucide-react';
 import { ipc } from '../../ipc/client';
 import type { Run, CaseRun } from '../../../shared/types';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+  Table,
+  THead,
+  TBody,
+  TR,
+  TH,
+  TD,
+} from '@renderer/components/ui';
+import { PageHeader } from '@renderer/components/PageHeader';
+import { EmptyState } from '@renderer/components/EmptyState';
+import { cn } from '@renderer/lib/utils';
+
+function PassCell({ pass }: { pass: boolean | undefined }) {
+  return pass ? (
+    <CheckCircle2 size={16} className="text-pass" />
+  ) : (
+    <XCircle size={16} className="text-fail" />
+  );
+}
 
 export function CompareView() {
   const [runs, setRuns] = useState<Run[]>([]);
-  const [a, setA] = useState(''); const [b, setB] = useState('');
-  const [aRuns, setARuns] = useState<CaseRun[]>([]); const [bRuns, setBRuns] = useState<CaseRun[]>([]);
+  const [a, setA] = useState('');
+  const [b, setB] = useState('');
+  const [aRuns, setARuns] = useState<CaseRun[]>([]);
+  const [bRuns, setBRuns] = useState<CaseRun[]>([]);
+
   useEffect(() => { void ipc.runs.list().then(setRuns); }, []);
   useEffect(() => { if (a) void ipc.runs.caseRuns(a).then(setARuns); }, [a]);
   useEffect(() => { if (b) void ipc.runs.caseRuns(b).then(setBRuns); }, [b]);
@@ -17,36 +44,89 @@ export function CompareView() {
 
   return (
     <div>
-      <h1>Compare</h1>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 12 }}>
-        <select value={a} onChange={e => setA(e.target.value)}>
-          <option value="">Run A —</option>{runs.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
-        <select value={b} onChange={e => setB(e.target.value)}>
-          <option value="">Run B —</option>{runs.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-        </select>
+      <PageHeader title="Compare" description="Diff de duas execuções caso a caso" />
+
+      <div className="mb-4 grid grid-cols-2 gap-3">
+        <Select value={a} onValueChange={setA}>
+          <SelectTrigger>
+            <SelectValue placeholder="Run A —" />
+          </SelectTrigger>
+          <SelectContent>
+            {runs.map(r => (
+              <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <Select value={b} onValueChange={setB}>
+          <SelectTrigger>
+            <SelectValue placeholder="Run B —" />
+          </SelectTrigger>
+          <SelectContent>
+            {runs.map(r => (
+              <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       </div>
-      <table style={{ width: '100%', borderCollapse: 'collapse' }}>
-        <thead><tr style={{ background: 'var(--bg-3)' }}>
-          <th style={th}>case</th><th style={th}>A pass</th><th style={th}>B pass</th><th style={th}>A score</th><th style={th}>B score</th><th style={th}>Δ</th>
-        </tr></thead>
-        <tbody>{common.map(cid => {
-          const ar = aMap.get(cid)!; const br = bMap.get(cid)!;
-          const d = (br.score ?? 0) - (ar.score ?? 0);
-          return (
-            <tr key={cid} style={{ borderBottom: '1px solid var(--border)' }}>
-              <td style={td}>{cid.slice(0, 8)}</td>
-              <td style={td}>{ar.overallPass ? '✓' : '✗'}</td>
-              <td style={td}>{br.overallPass ? '✓' : '✗'}</td>
-              <td style={td}>{((ar.score ?? 0) * 100).toFixed(0)}%</td>
-              <td style={td}>{((br.score ?? 0) * 100).toFixed(0)}%</td>
-              <td style={{ ...td, color: d > 0 ? 'var(--good)' : d < 0 ? 'var(--bad)' : 'var(--fg-2)' }}>{d > 0 ? '▲' : d < 0 ? '▼' : '='} {(d * 100).toFixed(0)}%</td>
-            </tr>
-          );
-        })}</tbody>
-      </table>
+
+      {common.length === 0 ? (
+        <EmptyState
+          icon={GitCompare}
+          title="Nada para comparar"
+          description="Selecione dois runs para comparar"
+        />
+      ) : (
+        <div className="overflow-hidden rounded-lg border border-border bg-surface">
+          <Table>
+            <THead>
+              <TR className="bg-surface-2">
+                <TH>case</TH>
+                <TH className="text-center">A pass</TH>
+                <TH className="text-center">B pass</TH>
+                <TH className="text-right">A score</TH>
+                <TH className="text-right">B score</TH>
+                <TH className="text-right">Δ</TH>
+              </TR>
+            </THead>
+            <TBody>
+              {common.map(cid => {
+                const ar = aMap.get(cid)!;
+                const br = bMap.get(cid)!;
+                const d = (br.score ?? 0) - (ar.score ?? 0);
+                const DeltaIcon = d > 0 ? ArrowUp : d < 0 ? ArrowDown : Minus;
+                return (
+                  <TR key={cid} className="last:border-0">
+                    <TD className="font-mono text-xs text-fg-muted">{cid.slice(0, 8)}</TD>
+                    <TD>
+                      <div className="flex justify-center">
+                        <PassCell pass={ar.overallPass} />
+                      </div>
+                    </TD>
+                    <TD>
+                      <div className="flex justify-center">
+                        <PassCell pass={br.overallPass} />
+                      </div>
+                    </TD>
+                    <TD className="text-right tabular-nums text-fg">{((ar.score ?? 0) * 100).toFixed(0)}%</TD>
+                    <TD className="text-right tabular-nums text-fg">{((br.score ?? 0) * 100).toFixed(0)}%</TD>
+                    <TD>
+                      <div
+                        className={cn(
+                          'flex items-center justify-end gap-1 tabular-nums',
+                          d > 0 ? 'text-pass' : d < 0 ? 'text-fail' : 'text-fg-muted',
+                        )}
+                      >
+                        <DeltaIcon size={14} />
+                        {(d * 100).toFixed(0)}%
+                      </div>
+                    </TD>
+                  </TR>
+                );
+              })}
+            </TBody>
+          </Table>
+        </div>
+      )}
     </div>
   );
 }
-const th: CSSProperties = { textAlign: 'left', padding: 6 };
-const td: CSSProperties = { padding: 6 };
