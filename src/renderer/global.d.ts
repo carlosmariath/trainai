@@ -2,4 +2,8 @@ import type { Api } from '../main/preload';
 declare global {
   interface Window { api: Api; }
 }
+declare module '*.css' {
+  const _: Record<string, string>;
+  export default _;
+}
 export {};

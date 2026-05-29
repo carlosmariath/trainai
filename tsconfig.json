@@ -11,6 +11,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "jsx": "react-jsx",
+    "allowArbitraryExtensions": true,
     "paths": {
       "@shared/*": ["./src/shared/*"],
       "@engine/*": ["./src/engine/*"],
