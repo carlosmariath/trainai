@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { simulate, type SimulateInput } from './simulate';
 import type { LLMConnector } from '../connectors/types';
-import { ok } from '../result';
+import { ok, err } from '../result';
 
 function scriptedPersona(scripts: { message: string; state: 'continue' | 'satisfied' | 'gave_up' }[]): LLMConnector {
   let i = 0;
@@ -59,5 +59,22 @@ describe('simulate', () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.endReason).toBe('target_looping');
+  });
+
+  it('ends with target_error and still fires end event when target fails', async () => {
+    const persona = scriptedPersona(Array(5).fill({ message: 'help', state: 'continue' }));
+    const failTarget = vi.fn(async () => err({ category: 'target_http' as const, status: 500 }));
+    const events: string[] = [];
+    const r = await simulate({
+      personaSystemPrompt: 'p', intent: 'i', personaConnector: persona,
+      personaModel: 'm', targetSend: failTarget, maxTurns: 5,
+      onEvent: e => events.push(e.kind),
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.endReason).toBe('target_error');
+      expect(r.value.transcript.some(t => t.text.includes('[ERROR'))).toBe(true);
+    }
+    expect(events).toContain('end'); // fix 1: end event fires even on target_error
   });
 });

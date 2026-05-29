@@ -7,7 +7,7 @@ import type { TranscriptTurn } from '../../main/db/repos/case-run-repo';
 
 export type EndReason =
   | 'resolved_satisfied' | 'gave_up' | 'max_turns_reached'
-  | 'target_error' | 'persona_error' | 'target_looping' | 'cancelled';
+  | 'target_error' | 'target_looping' | 'cancelled';
 
 export type TargetSend = (history: Message[]) => Promise<Result<{ text: string; status: number; latencyMs: number }, EngineError>>;
 
@@ -29,11 +29,14 @@ export type SimulateResult = {
 
 const PERSONA_SYSTEM = (sysPrompt: string) => `${sysPrompt}${PERSONA_INSTRUCTIONS_SUFFIX}`;
 
-function normalized(s: string): string { return s.toLowerCase().replace(/\s+/g, ' ').trim(); }
+function normalized(s: string): string {
+  return s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+}
 
 function jaccard(a: string, b: string): number {
-  const A = new Set(normalized(a).split(' '));
-  const B = new Set(normalized(b).split(' '));
+  const toks = (s: string) => new Set(normalized(s).split(' ').filter(Boolean));
+  const A = toks(a), B = toks(b);
+  if (A.size === 0 && B.size === 0) return 0; // two empty replies are NOT a loop
   const inter = [...A].filter(x => B.has(x)).length;
   const union = new Set([...A, ...B]).size || 1;
   return inter / union;
@@ -43,6 +46,7 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
   const { personaConnector, personaModel, targetSend, maxTurns, signal, onEvent, intent } = input;
   const transcript: TranscriptTurn[] = [];
   let endReason: EndReason = 'max_turns_reached';
+  let lastTargetText: string | undefined;
 
   const personaMessages: Message[] = [
     { role: 'system', content: PERSONA_SYSTEM(input.personaSystemPrompt) },
@@ -85,6 +89,8 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
     if (parsed.state === 'gave_up') { endReason = 'gave_up'; break; }
 
     // Target turn
+    if (signal?.aborted) { endReason = 'cancelled'; break; }
+
     const visibleHistory: Message[] = transcript.map(t => ({
       role: t.role === 'persona' ? ('user' as const) : ('assistant' as const),
       content: t.text,
@@ -93,7 +99,7 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
     if (!targetResp.ok) {
       transcript.push({ role: 'target', text: `[ERROR: ${targetResp.error.category}]`, latencyMs: 0 });
       endReason = 'target_error';
-      return ok({ transcript, endReason });
+      break;
     }
     const targetTurn: TranscriptTurn = {
       role: 'target',
@@ -103,15 +109,11 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
     transcript.push(targetTurn);
     onEvent?.({ kind: 'turn', turn: targetTurn });
 
-    const prevTargets = transcript.filter(t => t.role === 'target');
-    if (prevTargets.length >= 2) {
-      const last = prevTargets[prevTargets.length - 1]!.text;
-      const prev = prevTargets[prevTargets.length - 2]!.text;
-      if (jaccard(last, prev) > 0.85) {
-        endReason = 'target_looping';
-        break;
-      }
+    if (lastTargetText !== undefined && jaccard(targetResp.value.text, lastTargetText) > 0.85) {
+      endReason = 'target_looping';
+      break;
     }
+    lastTargetText = targetResp.value.text;
 
     personaMessages.push({ role: 'user', content: targetResp.value.text });
   }
