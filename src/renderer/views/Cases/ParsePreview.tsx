@@ -1,4 +1,13 @@
+import { ArrowLeftRight } from 'lucide-react';
+import {
+  Select, SelectTrigger, SelectValue, SelectContent, SelectItem,
+  Badge, Button, ScrollArea,
+} from '@renderer/components/ui';
+
 type Parsed = { turns: { speaker: string; text: string; confidence?: number }[]; strategy: string; warnings: string[]; detectedFormat: string };
+
+const SPEAKERS = ['customer', 'agent', 'system', 'unknown'] as const;
+
 export function ParsePreview({ parsed, onUpdate }: { parsed: Parsed; onUpdate: (p: Parsed) => void }) {
   function flip(i: number) {
     const turns = parsed.turns.map((t, idx) => idx === i ? { ...t, speaker: t.speaker === 'agent' ? 'customer' : 'agent' } : t);
@@ -10,22 +19,47 @@ export function ParsePreview({ parsed, onUpdate }: { parsed: Parsed; onUpdate: (
   }
 
   return (
-    <div style={{ marginTop: 16, border: '1px solid var(--border)', borderRadius: 6, padding: 12 }}>
-      <div style={{ marginBottom: 8 }}>
-        <strong>Detected:</strong> {parsed.detectedFormat} · {parsed.turns.length} turns
-        {parsed.warnings.length > 0 && <span style={{ color: 'var(--warn)', marginLeft: 8 }}>⚠ {parsed.warnings.length} warnings</span>}
+    <div className="rounded-lg border border-border bg-surface/40">
+      <div className="flex items-center gap-2 border-b border-border px-3 py-2 text-xs text-fg-muted">
+        <span className="text-fg-faint">Detected</span>
+        <span className="font-mono text-fg">{parsed.detectedFormat}</span>
+        <span className="text-fg-faint">·</span>
+        <span>{parsed.turns.length} turns</span>
+        {parsed.warnings.length > 0 && (
+          <Badge variant="warn" className="ml-auto">
+            {parsed.warnings.length} warnings
+          </Badge>
+        )}
       </div>
-      <div style={{ maxHeight: 280, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6 }}>
-        {parsed.turns.map((t, i) => (
-          <div key={i} style={{ display: 'grid', gridTemplateColumns: '110px 1fr 80px', gap: 8, alignItems: 'start' }}>
-            <select value={t.speaker} onChange={e => setSpeaker(i, e.target.value)}>
-              <option>customer</option><option>agent</option><option>system</option><option>unknown</option>
-            </select>
-            <div style={{ background: 'var(--bg-3)', padding: 6, borderRadius: 4 }}>{t.text}</div>
-            <button onClick={() => flip(i)}>↔ flip</button>
-          </div>
-        ))}
-      </div>
+      <ScrollArea className="max-h-[280px]">
+        <div className="flex flex-col gap-2 p-3">
+          {parsed.turns.map((t, i) => (
+            <div key={i} className="flex items-start gap-2">
+              <span className="mt-2 w-5 shrink-0 text-right font-mono text-[11px] text-fg-faint">{i}</span>
+              <Select value={t.speaker} onValueChange={(v) => setSpeaker(i, v)}>
+                <SelectTrigger className="h-8 w-[120px] shrink-0 text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {SPEAKERS.map(s => (
+                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <div className="flex-1 rounded-md bg-surface-2 px-2.5 py-1.5 text-sm text-fg">{t.text}</div>
+              <Button
+                size="icon"
+                variant="ghost"
+                className="h-8 w-8 shrink-0"
+                title="Flip speaker"
+                onClick={() => flip(i)}
+              >
+                <ArrowLeftRight size={14} />
+              </Button>
+            </div>
+          ))}
+        </div>
+      </ScrollArea>
     </div>
   );
 }

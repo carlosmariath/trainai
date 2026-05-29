@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
+import { Plus } from 'lucide-react';
 import { ipc } from '../../ipc/client';
 import type { Conversation, TestCase } from '../../../shared/types';
+import { Button } from '@renderer/components/ui';
+import { PageHeader } from '@renderer/components/PageHeader';
 import { CaseList } from './CaseList';
 import { ImportDialog } from './ImportDialog';
 import { CaseEditor } from './CaseEditor';
@@ -19,13 +22,29 @@ export function CasesView() {
 
   return (
     <div>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <h1>Cases</h1>
-        <button onClick={() => setImportOpen(true)}>+ Import</button>
-      </header>
-      <CaseList cases={cases} conversations={conversations} onEdit={setEditing} onRefresh={refresh} />
-      {importOpen && <ImportDialog onClose={() => { setImportOpen(false); void refresh(); }} />}
-      {editing && <CaseEditor testCase={editing} onClose={() => { setEditing(null); void refresh(); }} />}
+      <PageHeader
+        title="Cases"
+        description="Conversas importadas e casos de teste extraídos"
+        actions={
+          <Button onClick={() => setImportOpen(true)}>
+            <Plus size={16} />
+            Import
+          </Button>
+        }
+      />
+      <CaseList
+        cases={cases}
+        conversations={conversations}
+        onEdit={setEditing}
+        onRefresh={refresh}
+        onImport={() => setImportOpen(true)}
+      />
+      {importOpen && (
+        <ImportDialog onClose={() => { setImportOpen(false); void refresh(); }} />
+      )}
+      {editing && (
+        <CaseEditor testCase={editing} onClose={() => { setEditing(null); void refresh(); }} />
+      )}
     </div>
   );
 }

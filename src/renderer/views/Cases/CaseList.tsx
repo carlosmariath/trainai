@@ -1,45 +1,104 @@
+import { MessagesSquare, FlaskConical, Wand2, Pencil, Trash2 } from 'lucide-react';
 import type { Conversation, TestCase } from '../../../shared/types';
 import { ipc } from '../../ipc/client';
+import { Card, CardHeader, CardTitle, CardRow, Badge, Button, toast } from '@renderer/components/ui';
+import { EmptyState } from '@renderer/components/EmptyState';
 
-export function CaseList({ cases, conversations, onEdit, onRefresh }: {
+export function CaseList({ cases, conversations, onEdit, onRefresh, onImport }: {
   cases: TestCase[]; conversations: Conversation[];
-  onEdit: (c: TestCase) => void; onRefresh: () => void;
+  onEdit: (c: TestCase) => void; onRefresh: () => void; onImport: () => void;
 }) {
   async function extract(convId: string) {
     const conns = await ipc.connectors.list();
-    if (conns.length === 0) { alert('Configure a connector first'); return; }
+    if (conns.length === 0) { toast.error('Configure a connector first'); return; }
     const conn = conns[0]!;
     try {
       await ipc.cases.extract(convId, { connectorId: conn.id, model: 'claude-sonnet-4-6' });
+      toast.success('Case extracted');
       onRefresh();
     } catch (e) {
-      alert('Extraction failed: ' + String(e));
+      toast.error('Extraction failed: ' + String(e));
+    }
+  }
+
+  async function remove(id: string) {
+    try {
+      await ipc.cases.delete(id);
+      toast.success('Case deleted');
+      onRefresh();
+    } catch (e) {
+      toast.error('Delete failed: ' + String(e));
     }
   }
 
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <section>
-        <h3 style={{ marginTop: 0 }}>Conversations ({conversations.length})</h3>
-        <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {conversations.map(c => (
-            <li key={c.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 8, background: 'var(--bg-2)', borderRadius: 6 }}>
-              <span>{c.title} <small style={{ color: 'var(--fg-2)' }}>({c.parseStrategy})</small></span>
-              <button onClick={() => extract(c.id)}>Extract case</button>
-            </li>
-          ))}
-        </ul>
+        <div className="mb-2 flex items-center gap-2">
+          <h2 className="text-sm font-medium text-fg">Conversations</h2>
+          <span className="text-xs text-fg-faint">{conversations.length}</span>
+        </div>
+        {conversations.length === 0 ? (
+          <EmptyState
+            icon={MessagesSquare}
+            title="Nenhuma conversa importada"
+            description="Importe um transcript para começar a extrair casos de teste."
+            action={
+              <Button size="sm" variant="secondary" onClick={onImport}>
+                Import
+              </Button>
+            }
+          />
+        ) : (
+          <Card>
+            {conversations.map(c => (
+              <CardRow key={c.id}>
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="truncate text-sm font-medium text-fg">{c.title}</span>
+                  <Badge className="font-mono">{c.parseStrategy}</Badge>
+                </div>
+                <Button size="sm" variant="secondary" onClick={() => extract(c.id)}>
+                  <Wand2 size={14} />
+                  Extract case
+                </Button>
+              </CardRow>
+            ))}
+          </Card>
+        )}
       </section>
-      <section style={{ marginTop: 24 }}>
-        <h3>Test Cases ({cases.length})</h3>
-        <ul style={{ listStyle: 'none', padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {cases.map(c => (
-            <li key={c.id} style={{ display: 'flex', justifyContent: 'space-between', padding: 8, background: 'var(--bg-2)', borderRadius: 6 }}>
-              <span>{c.title} — <em style={{ color: 'var(--fg-2)' }}>{c.intent}</em></span>
-              <button onClick={() => onEdit(c)}>Edit</button>
-            </li>
-          ))}
-        </ul>
+
+      <section>
+        <div className="mb-2 flex items-center gap-2">
+          <h2 className="text-sm font-medium text-fg">Test Cases</h2>
+          <span className="text-xs text-fg-faint">{cases.length}</span>
+        </div>
+        {cases.length === 0 ? (
+          <EmptyState
+            icon={FlaskConical}
+            title="Nenhum caso extraído"
+            description="Extraia um caso a partir de uma conversa importada."
+          />
+        ) : (
+          <Card>
+            {cases.map(c => (
+              <CardRow key={c.id}>
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <span className="truncate text-sm font-medium text-fg">{c.title}</span>
+                  <span className="truncate text-xs text-fg-muted">{c.intent}</span>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  <Button size="sm" variant="ghost" onClick={() => onEdit(c)}>
+                    <Pencil size={14} />
+                    Edit
+                  </Button>
+                  <Button size="icon" variant="ghost" className="h-8 w-8" onClick={() => remove(c.id)}>
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
+              </CardRow>
+            ))}
+          </Card>
+        )}
       </section>
     </div>
   );

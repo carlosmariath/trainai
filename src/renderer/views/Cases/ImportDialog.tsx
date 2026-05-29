@@ -1,4 +1,9 @@
 import { useState } from 'react';
+import { cn } from '@renderer/lib/utils';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter,
+  Field, Input, Textarea, Button, toast,
+} from '@renderer/components/ui';
 import { ipc } from '../../ipc/client';
 import { ParsePreview } from './ParsePreview';
 
@@ -22,7 +27,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
     try {
       const res = await window.api.invoke<{ ok: boolean; value?: ParsedResult; error?: unknown }>('conversation:parse', { raw });
       if (res.ok && res.value) setParsed(res.value);
-      else alert('Parse failed: ' + JSON.stringify(res.error));
+      else toast.error('Parse failed: ' + JSON.stringify(res.error));
     } finally { setParsing(false); }
   }
 
@@ -39,34 +44,60 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div style={overlay}>
-      <div style={panel}>
-        <h2>Import conversation</h2>
-        <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
-          <button onClick={() => setMode('file')} style={mode === 'file' ? activeBtn : {}}>File</button>
-          <button onClick={() => setMode('paste')} style={mode === 'paste' ? activeBtn : {}}>Paste</button>
-        </div>
-        <input placeholder="Title" value={title} onChange={e => setTitle(e.target.value)} style={{ width: '100%', marginBottom: 12 }} />
-        {mode === 'file' ? (
-          <input type="file" accept=".csv,.json,.jsonl,.txt,.md" onChange={handleFile} />
-        ) : (
-          <textarea value={raw} onChange={e => setRaw(e.target.value)} rows={10} style={{ width: '100%' }} />
-        )}
-        <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button onClick={doParse} disabled={!raw || parsing}>{parsing ? 'Parsing…' : 'Parse'}</button>
-          <button onClick={onClose}>Cancel</button>
-        </div>
-        {parsed && (
-          <>
-            <ParsePreview parsed={parsed} onUpdate={setParsed} />
-            <button onClick={save} style={{ marginTop: 12 }}>Save conversation</button>
-          </>
-        )}
-      </div>
-    </div>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-[720px]">
+        <DialogHeader>
+          <DialogTitle>Import conversation</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-4">
+          <div className="inline-flex w-fit gap-1 rounded-lg bg-surface p-1">
+            {(['file', 'paste'] as const).map(m => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => setMode(m)}
+                className={cn(
+                  'inline-flex h-7 items-center justify-center rounded-md px-3 text-xs font-medium capitalize transition-colors duration-150',
+                  mode === m ? 'bg-elevated text-fg' : 'text-fg-muted hover:text-fg',
+                )}
+              >
+                {m}
+              </button>
+            ))}
+          </div>
+
+          <Field label="Title">
+            <Input placeholder="Untitled" value={title} onChange={e => setTitle(e.target.value)} />
+          </Field>
+
+          {mode === 'file' ? (
+            <Field label="File">
+              <input
+                type="file"
+                accept=".csv,.json,.jsonl,.txt,.md"
+                onChange={handleFile}
+                className="block w-full text-sm text-fg-muted file:mr-3 file:rounded-md file:border file:border-border file:bg-surface-2 file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-fg hover:file:bg-elevated"
+              />
+            </Field>
+          ) : (
+            <Field label="Raw transcript">
+              <Textarea mono rows={10} value={raw} onChange={e => setRaw(e.target.value)} />
+            </Field>
+          )}
+
+          <div>
+            <Button onClick={doParse} disabled={!raw || parsing} variant="secondary">
+              {parsing ? 'Parsing…' : 'Parse'}
+            </Button>
+          </div>
+
+          {parsed && <ParsePreview parsed={parsed} onUpdate={setParsed} />}
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          {parsed && <Button onClick={save}>Save conversation</Button>}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
-
-const overlay: React.CSSProperties = { position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 };
-const panel: React.CSSProperties = { background: 'var(--bg-2)', padding: 24, borderRadius: 8, width: 720, maxHeight: '90vh', overflow: 'auto', border: '1px solid var(--border)' };
-const activeBtn: React.CSSProperties = { background: 'var(--accent)', color: '#000' };
