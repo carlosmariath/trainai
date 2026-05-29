@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { setupServer } from 'msw/node';
 import { http, HttpResponse } from 'msw';
-import { sendToTarget } from './client';
+import { sendToTarget, probeTarget } from './client';
 import type { TargetCallInput } from './types';
 import { InMemorySecretStore } from '../secrets';
 
@@ -137,6 +137,55 @@ describe('sendToTarget queryParams', () => {
     }, new InMemorySecretStore());
     expect(r.ok).toBe(true);
     expect(receivedUrl).toContain('api_key=KEY123');
+  });
+});
+
+describe('probeTarget', () => {
+  it('returns raw json on 200 without JSONPath extraction', async () => {
+    const responseBody = { content: [{ type: 'text', text: 'hello from anthropic' }] };
+    server.use(http.post('https://probe.example/api', () =>
+      HttpResponse.json(responseBody),
+    ));
+
+    const r = await probeTarget({
+      config: {
+        url: 'https://probe.example/api', method: 'POST', headers: {},
+        sessionMode: 'stateless',
+        bodyTemplate: '{"x":"{{user_message}}"}',
+        responseTextPath: '$.choices[0].message.content',  // wrong path — but probeTarget must not care
+        timeoutMs: 5000, retries: 0, retryOnStatuses: [],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'hi' }],
+    }, new InMemorySecretStore());
+
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.value.json).toEqual(responseBody);
+      expect(r.value.status).toBe(200);
+      expect(typeof r.value.latencyMs).toBe('number');
+    }
+  });
+
+  it('returns target_http error on non-ok response', async () => {
+    server.use(http.post('https://probe.example/err', () =>
+      new HttpResponse('Unauthorized', { status: 401 }),
+    ));
+
+    const r = await probeTarget({
+      config: {
+        url: 'https://probe.example/err', method: 'POST', headers: {},
+        sessionMode: 'stateless',
+        bodyTemplate: '{"x":"{{user_message}}"}',
+        responseTextPath: '$.text',
+        timeoutMs: 5000, retries: 0, retryOnStatuses: [],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'hi' }],
+    }, new InMemorySecretStore());
+
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error.category).toBe('target_http');
   });
 });
 

@@ -22,7 +22,7 @@ function anySignal(...signals: (AbortSignal | undefined)[]): { signal: AbortSign
   return { signal: ac.signal, cleanup };
 }
 
-export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore): Promise<Result<{ text: string; status: number; latencyMs: number }, EngineError>> {
+export async function probeTarget(input: TargetCallInput, _secrets: SecretStore): Promise<Result<{ status: number; latencyMs: number; json: unknown }, EngineError>> {
   const { config, history, sessionId } = input;
   const userMessage = history.at(-1)?.content ?? '';
 
@@ -86,12 +86,18 @@ export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore
 
     const latencyMs = Date.now() - start;
     const json = await resp.json().catch(() => null);
-    const extracted = JSONPath({ path: config.responseTextPath, json, wrap: false });
-    if (typeof extracted !== 'string') {
-      return err({ category: 'target_response_path', path: config.responseTextPath, payload: json });
-    }
-    return ok({ text: extracted, status: resp.status, latencyMs });
+    return ok({ status: resp.status, latencyMs, json });
   }
 
   return err(lastErr ?? { category: 'internal' });
+}
+
+export async function sendToTarget(input: TargetCallInput, secrets: SecretStore): Promise<Result<{ text: string; status: number; latencyMs: number }, EngineError>> {
+  const probe = await probeTarget(input, secrets);
+  if (!probe.ok) return probe;
+  const extracted = JSONPath({ path: input.config.responseTextPath, json: probe.value.json as object, wrap: false });
+  if (typeof extracted !== 'string') {
+    return err({ category: 'target_response_path', path: input.config.responseTextPath, payload: probe.value.json });
+  }
+  return ok({ text: extracted, status: probe.value.status, latencyMs: probe.value.latencyMs });
 }

@@ -8,7 +8,7 @@ import { TargetAgentRepo, type TargetAgentInput } from '../db/repos/target-agent
 import { ConnectorConfigRepo, type ConnectorConfigInput } from '../db/repos/connector-config-repo';
 import { RunRepo } from '../db/repos/run-repo';
 import { CaseRunRepo } from '../db/repos/case-run-repo';
-import { sendToTarget } from '../../engine/target/client';
+import { sendToTarget, probeTarget } from '../../engine/target/client';
 import { AuthResolver } from '../../engine/auth/resolver';
 import { parseConversation } from '../../engine/parsers';
 import { detectFormat } from '../../engine/parsers/heuristic';
@@ -67,16 +67,27 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.RunCancel, (_e, id: string) => coord.cancel(id));
 
   // Target agent smoke test (resolve auth + send one hardcoded turn)
+  // Returns the raw API response JSON plus a preview of what the configured path extracts,
+  // so the UI can both show the real response and allow the user to fix the JSONPath.
   ipcMain.handle(IPC.TargetAgentSmokeTest, async (_e, payload: { httpConfig: any; authConfig: any }) => {
     const resolver = new AuthResolver(ctx.secrets);
     const auth = await resolver.resolve(payload.authConfig);
     const mergedHeaders = { ...auth.headers, ...payload.httpConfig.headers };
-    return sendToTarget({
+    const probe = await probeTarget({
       config: { ...payload.httpConfig, headers: mergedHeaders },
       auth: payload.authConfig,
       history: [{ role: 'user', content: 'hello, this is a smoke test' }],
       ...(Object.keys(auth.query).length ? { queryParams: auth.query } : {}),
     }, ctx.secrets);
+    if (!probe.ok) return probe;  // {ok: false, error}
+    // Also try extracting with the configured path so the UI can preview it
+    let extracted: string | null = null;
+    try {
+      const { JSONPath } = await import('jsonpath-plus');
+      const v = JSONPath({ path: payload.httpConfig.responseTextPath, json: probe.value.json as object, wrap: false });
+      if (typeof v === 'string') extracted = v;
+    } catch { /* ignore */ }
+    return { ok: true as const, value: { status: probe.value.status, latencyMs: probe.value.latencyMs, response: probe.value.json, extracted } };
   });
 
   // Validate just the auth (fetch token / resolve headers) in isolation

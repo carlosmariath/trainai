@@ -59,6 +59,7 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
                 onChange={e => { try { setHttp({ ...http, headers: JSON.parse(e.target.value) }); } catch {} }}
                 rows={4} style={{ fontFamily: 'monospace' }} />
             </label>
+            <label>Response text path (JSONPath)<input value={http.responseTextPath} onChange={e => setHttp({ ...http, responseTextPath: e.target.value })} placeholder="$.content[0].text" /></label>
           </div>
         )}
 
@@ -85,9 +86,10 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
 
         {step === 3 && smokeResult?.ok && (
           <div>
-            <p>Click a value in the response to pick its JSONPath:</p>
-            <JsonPathPicker json={(smokeResult.value as any)?.text ?? smokeResult.value} onPick={p => setHttp({ ...http, responseTextPath: p })} />
+            <p>Click a value in the response to set its JSONPath:</p>
+            <JsonPathPicker json={smokeResult.value.response} onPick={p => setHttp({ ...http, responseTextPath: p })} />
             <div style={{ marginTop: 8 }}>Response path: <code>{http.responseTextPath}</code></div>
+            {smokeResult.value.extracted != null && <div style={{ color: 'var(--good)', marginTop: 6 }}>Extracted with current path: "{String(smokeResult.value.extracted).slice(0, 120)}"</div>}
           </div>
         )}
 
