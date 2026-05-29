@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import { openDb, type Db } from '../index';
 import { ConversationRepo } from './conversation-repo';
 import { TestCaseRepo, type TestCaseInput } from './test-case-repo';
+import { RunRepo } from './run-repo';
+import { CaseRunRepo } from './case-run-repo';
 
 describe('TestCaseRepo', () => {
   let db: Db, repo: TestCaseRepo, convId: string;
@@ -49,5 +51,18 @@ describe('TestCaseRepo', () => {
 
   it('update throws on missing id', () => {
     expect(() => repo.update('nonexistent', { title: 'x' })).toThrow();
+  });
+
+  it('deletes a case that has been used in runs (cascades case_runs, no FK error)', () => {
+    const c = repo.insert({ ...sample, conversationId: convId });
+    const runs = new RunRepo(db);
+    const caseRuns = new CaseRunRepo(db);
+    const run = runs.insert({ name: 'r', configSnapshot: {}, targetAgentSnapshot: {}, caseIds: [c.id] });
+    caseRuns.create(run.id, c.id);
+    expect(caseRuns.listByRun(run.id)).toHaveLength(1);
+
+    expect(() => repo.delete(c.id)).not.toThrow();
+    expect(repo.findById(c.id)).toBeNull();
+    expect(caseRuns.listByRun(run.id)).toHaveLength(0);
   });
 });

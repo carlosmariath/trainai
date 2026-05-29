@@ -81,6 +81,13 @@ export class TestCaseRepo {
   }
 
   delete(id: string): void {
-    this.db.prepare('DELETE FROM test_case WHERE id = ?').run(id);
+    // case_run.case_id references test_case(id) with no ON DELETE rule, so a
+    // case that has been used in runs would hit a FOREIGN KEY constraint.
+    // Remove dependent case_run rows first, atomically.
+    const tx = this.db.transaction((caseId: string) => {
+      this.db.prepare('DELETE FROM case_run WHERE case_id = ?').run(caseId);
+      this.db.prepare('DELETE FROM test_case WHERE id = ?').run(caseId);
+    });
+    tx(id);
   }
 }
