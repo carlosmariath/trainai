@@ -8,6 +8,10 @@ import { TargetAgentRepo, type TargetAgentInput } from '../db/repos/target-agent
 import { ConnectorConfigRepo, type ConnectorConfigInput } from '../db/repos/connector-config-repo';
 import { RunRepo } from '../db/repos/run-repo';
 import { CaseRunRepo } from '../db/repos/case-run-repo';
+import { sendToTarget } from '../../engine/target/client';
+import { AuthResolver } from '../../engine/auth/resolver';
+import { parseConversation } from '../../engine/parsers';
+import { extractTestCase } from '../../engine/pipeline/extract';
 
 export function registerIpcHandlers(ctx: AppContext): void {
   const conv = new ConversationRepo(ctx.db);
@@ -61,5 +65,60 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.RunStart, (_e, id: string) => { void coord.start(id); return { ok: true }; });
   ipcMain.handle(IPC.RunCancel, (_e, id: string) => coord.cancel(id));
 
-  // TestCaseExtract, TargetAgentSmokeTest/TestToken, ConnectorConfigValidate, conversation:parse — implemented in Task 9.6
+  // Target agent smoke test (resolve auth + send one hardcoded turn)
+  ipcMain.handle(IPC.TargetAgentSmokeTest, async (_e, payload: { httpConfig: any; authConfig: any }) => {
+    const resolver = new AuthResolver(ctx.secrets);
+    const auth = await resolver.resolve(payload.authConfig);
+    const mergedHeaders = { ...auth.headers, ...payload.httpConfig.headers };
+    return sendToTarget({
+      config: { ...payload.httpConfig, headers: mergedHeaders },
+      auth: payload.authConfig,
+      history: [{ role: 'user', content: 'hello, this is a smoke test' }],
+    }, ctx.secrets);
+  });
+
+  // Validate just the auth (fetch token / resolve headers) in isolation
+  ipcMain.handle(IPC.TargetAgentTestToken, async (_e, payload: { authConfig: any }) => {
+    const resolver = new AuthResolver(ctx.secrets);
+    try { await resolver.resolve(payload.authConfig); return { ok: true }; }
+    catch (e) { return { ok: false, error: String(e) }; }
+  });
+
+  // Validate a connector config with a tiny ping
+  ipcMain.handle(IPC.ConnectorConfigValidate, async (_e, payload: { type: string; settings: any }) => {
+    const conn = ctx.registry.instantiate(payload.type, payload.settings, ctx.secrets);
+    return conn.chat([{ role: 'user', content: 'ping' }], { model: payload.settings.model ?? 'claude-haiku-4-5-20251001', maxTokens: 5 });
+  });
+
+  // Parse a raw conversation (heuristic or LLM-assisted fallback)
+  ipcMain.handle('conversation:parse', async (_e, { raw, connectorId, model, hint }: { raw: string; connectorId?: string; model?: string; hint?: string }) => {
+    const cfg = connectorId ? conns.findById(connectorId) : conns.list()[0];
+    if (!cfg) return { ok: false, error: 'no connector configured' };
+    const llm = ctx.registry.instantiate(cfg.type, cfg.settings, ctx.secrets);
+    return parseConversation(raw, { llmConnector: llm, model: model ?? 'claude-sonnet-4-6', ...(hint ? { hint } : {}) });
+  });
+
+  // Extract a TestCase from a stored conversation
+  ipcMain.handle(IPC.TestCaseExtract, async (_e, p: { conversationId: string; connectorId: string; model: string; hint?: string }) => {
+    const conversation = conv.findById(p.conversationId);
+    if (!conversation) throw new Error('conversation not found');
+    const cfg = conns.findById(p.connectorId);
+    if (!cfg) throw new Error('connector not found');
+    const llm = ctx.registry.instantiate(cfg.type, cfg.settings, ctx.secrets);
+    const r = await extractTestCase({
+      conversation: conversation.parsedTurns.map(t => ({ speaker: t.speaker as any, text: t.text })),
+      connector: llm, model: p.model, ...(p.hint ? { hint: p.hint } : {}),
+    });
+    if (!r.ok) throw new Error(JSON.stringify(r.error));
+    return cases.insert({
+      conversationId: p.conversationId,
+      title: conversation.title,
+      intent: r.value.intent,
+      personaProfile: r.value.personaProfile,
+      personaSystemPrompt: r.value.personaSystemPrompt,
+      successCriteria: r.value.successCriteria,
+      maxTurns: r.value.maxTurns,
+      extractionMetadata: { model: p.model, hint: p.hint ?? null },
+    });
+  });
 }
