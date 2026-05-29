@@ -59,3 +59,56 @@ export async function runCase(input: RunCaseInput): Promise<Result<RunCaseResult
   input.onEvent?.({ kind: 'judged', judgeResult: j.value });
   return ok({ transcript: sim.value.transcript, endReason: sim.value.endReason, judgeResult: j.value });
 }
+
+export type BatchInput = {
+  cases: ({ id: string } & RunCaseInput['testCase'])[];
+  personaConnector: LLMConnector;
+  personaModel: string;
+  judgeConnector: LLMConnector;
+  judgeModel: string;
+  targetSendFor: (caseId: string) => TargetSend;
+  concurrency?: number;
+  signal?: AbortSignal;
+  onEvent?: (e:
+    | { kind: 'case_start'; caseId: string }
+    | { kind: 'case_event'; caseId: string; inner: Parameters<NonNullable<RunCaseInput['onEvent']>>[0] }
+    | { kind: 'case_done'; caseId: string; result: Result<RunCaseResult, EngineError> }
+  ) => void;
+};
+
+export type BatchItem = { caseId: string; result: Result<RunCaseResult, EngineError> };
+
+export async function runBatch(input: BatchInput): Promise<Result<BatchItem[], EngineError>> {
+  const concurrency = Math.max(1, input.concurrency ?? 3);
+  const results: BatchItem[] = [];
+  const queue = [...input.cases];
+
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (queue.length > 0) {
+      const tc = queue.shift()!;
+      if (input.signal?.aborted) {
+        results.push({ caseId: tc.id, result: err({ category: 'cancelled' }) });
+        continue;
+      }
+      input.onEvent?.({ kind: 'case_start', caseId: tc.id });
+      const { id, ...testCase } = tc;
+      const rcInput = {
+        testCase,
+        personaConnector: input.personaConnector,
+        personaModel: input.personaModel,
+        judgeConnector: input.judgeConnector,
+        judgeModel: input.judgeModel,
+        targetSend: input.targetSendFor(id),
+        onEvent: (e: Parameters<NonNullable<RunCaseInput['onEvent']>>[0]) =>
+          input.onEvent?.({ kind: 'case_event', caseId: id, inner: e }),
+        ...(input.signal ? { signal: input.signal } : {}),
+      };
+      const r = await runCase(rcInput);
+      results.push({ caseId: id, result: r });
+      input.onEvent?.({ kind: 'case_done', caseId: id, result: r });
+    }
+  });
+
+  await Promise.all(workers);
+  return ok(results);
+}
