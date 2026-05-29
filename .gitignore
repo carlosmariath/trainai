@@ -1,15 +1,37 @@
+# Dependencies
 node_modules
+
+# Build output
 dist
 dist-electron
 out
 release
 .vite
-.env
-*.log
-.DS_Store
-coverage
-playwright-report
-test-results
+
+# Local databases & logs (also live in the OS userData dir, never here)
 *.db
 *.db-wal
 *.db-shm
+*.log
+
+# Secrets / env (real secrets live in the OS keychain, never in the repo)
+.env
+.env.*
+*.local
+*.pem
+*.key
+*.p12
+credentials.json
+
+# Test / coverage artifacts
+coverage
+playwright-report
+test-results
+
+# Editor / OS
+.DS_Store
+.idea
+.vscode
+
+# Unrelated project that happens to sit in this folder
+claude-talk-to-figma-mcp/
