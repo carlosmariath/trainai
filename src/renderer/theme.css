@@ -78,18 +78,3 @@
   }
   .animate-pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
 }
-
-/* LEGACY vars — keep temporarily so not-yet-migrated views still render.
-   Will be removed in the final cleanup task. */
-:root {
-  --bg: var(--color-canvas);
-  --bg-2: var(--color-surface);
-  --bg-3: var(--color-surface-2);
-  --border: var(--color-border);
-  --fg: var(--color-fg);
-  --fg-2: var(--color-fg-muted);
-  --accent: var(--color-accent);
-  --good: var(--color-pass);
-  --bad: var(--color-fail);
-  --warn: var(--color-warn);
-}
