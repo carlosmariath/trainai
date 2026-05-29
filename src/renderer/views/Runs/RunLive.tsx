@@ -5,6 +5,7 @@ import { cn } from '@renderer/lib/utils';
 import { ipc } from '../../ipc/client';
 import type { Run, RunStatus, CaseRun, CaseRunStatus, RunEvent } from '../../../shared/types';
 import { useRunEvents } from '../../hooks/useRunEvents';
+import { MessageContent } from '../../components/MessageContent';
 import {
   Button, Badge, StatusDot, ScrollArea, Separator,
   type BadgeProps, type RunStatus as DotStatus,
@@ -204,13 +205,13 @@ export function RunLive() {
                         ) : (
                           <div
                             className={cn(
-                              'rounded-lg px-3 py-2 text-sm',
+                              'rounded-lg px-3 py-2',
                               isPersona
                                 ? 'bg-accent-muted text-fg'
                                 : 'border border-border bg-elevated text-fg',
                             )}
                           >
-                            {t.text}
+                            <MessageContent text={t.text} />
                           </div>
                         )}
                       </div>
@@ -256,9 +257,9 @@ export function RunLive() {
                       ))}
                     </div>
                     {activeCr.judgeResult.reasoning && (
-                      <p className="mt-3 border-t border-border pt-3 text-sm text-fg-muted">
-                        {activeCr.judgeResult.reasoning}
-                      </p>
+                      <div className="mt-3 border-t border-border pt-3 text-fg-muted">
+                        <MessageContent text={activeCr.judgeResult.reasoning} />
+                      </div>
                     )}
                   </div>
                 )}
