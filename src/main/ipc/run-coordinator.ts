@@ -50,90 +50,101 @@ export class RunCoordinator {
   async start(runId: string): Promise<void> {
     const run = this.runs.findById(runId);
     if (!run) throw new Error('run not found');
-    const payload = run.configSnapshot as unknown as CreateRunPayload;
-
-    const conns = new ConnectorConfigRepo(this.ctx.db);
-    const cases = new TestCaseRepo(this.ctx.db);
-    const personaCfg = conns.findById(payload.personaConnectorId)!;
-    const judgeCfg = conns.findById(payload.judgeConnectorId)!;
-    const persona = this.ctx.registry.instantiate(personaCfg.type, personaCfg.settings, this.ctx.secrets);
-    const judge = this.ctx.registry.instantiate(judgeCfg.type, judgeCfg.settings, this.ctx.secrets);
-
-    const agentSnap = run.targetAgentSnapshot as any;
-    const authResolver = new AuthResolver(this.ctx.secrets);
-
-    const testCases = payload.caseIds.map(id => {
-      const tc = cases.findById(id);
-      if (!tc) throw new Error(`case ${id} not found`);
-      return {
-        id: tc.id,
-        intent: tc.intent,
-        personaSystemPrompt: tc.personaSystemPrompt,
-        successCriteria: tc.successCriteria,
-        maxTurns: tc.maxTurns,
-      };
-    });
 
     const abort = new AbortController();
     aborters.set(runId, abort);
-    this.runs.markStarted(runId);
-    this.emit({ runId, kind: 'run_started' });
 
-    const caseRunIdByCase = new Map<string, string>();
-    for (const cr of this.caseRuns.listByRun(runId)) caseRunIdByCase.set(cr.caseId, cr.id);
+    try {
+      const payload = run.configSnapshot as unknown as CreateRunPayload;
 
-    const result = await runBatch({
-      cases: testCases,
-      personaConnector: persona, personaModel: payload.personaModel,
-      judgeConnector: judge, judgeModel: payload.judgeModel,
-      concurrency: payload.concurrency ?? 3,
-      signal: abort.signal,
-      targetSendFor: () => async (history: Message[]) => {
-        const auth = await authResolver.resolve(agentSnap.authConfig);
-        const mergedHeaders = { ...auth.headers, ...agentSnap.httpConfig.headers };
-        const cfg = { ...agentSnap.httpConfig, headers: mergedHeaders };
-        return sendToTarget({ config: cfg, auth: agentSnap.authConfig, history, signal: abort.signal }, this.ctx.secrets);
-      },
-      onEvent: (e) => {
-        if (e.kind === 'case_start') {
-          const crId = caseRunIdByCase.get(e.caseId)!;
-          this.caseRuns.markStarted(crId);
-          this.emit({ runId, kind: 'case_start', caseId: e.caseId, caseRunId: crId });
-        } else if (e.kind === 'case_event' && e.inner.kind === 'turn') {
-          const crId = caseRunIdByCase.get(e.caseId)!;
-          this.caseRuns.appendTurn(crId, e.inner.turn);
-          this.emit({ runId, kind: 'turn', caseRunId: crId, turn: e.inner.turn });
-        } else if (e.kind === 'case_done') {
-          const crId = caseRunIdByCase.get(e.caseId)!;
-          const r = e.result;
-          if (r.ok) {
-            const jr = r.value.judgeResult;
-            this.caseRuns.finish(crId, {
-              status: 'completed', endReason: r.value.endReason,
-              ...(jr ? { judgeResult: jr, overallPass: jr.overallPass, score: jr.score } : {}),
-            });
-            this.emit({
-              runId, kind: 'case_done', caseRunId: crId, status: 'completed',
-              ...(jr ? { score: jr.score, pass: jr.overallPass } : {}),
-            });
-          } else {
-            // Fix 1: distinguish cancelled errors so computeRunStatus reflects cancellation
-            const isCancelled = r.error.category === 'cancelled';
-            this.caseRuns.finish(crId, {
-              status: isCancelled ? 'cancelled' : 'error',
-              error: r.error as unknown as Record<string, unknown>,
-            });
-            this.emit({ runId, kind: 'case_done', caseRunId: crId, status: isCancelled ? 'cancelled' : 'error' });
+      const conns = new ConnectorConfigRepo(this.ctx.db);
+      const cases = new TestCaseRepo(this.ctx.db);
+      const personaCfg = conns.findById(payload.personaConnectorId);
+      const judgeCfg = conns.findById(payload.judgeConnectorId);
+      if (!personaCfg) throw new Error(`connector ${payload.personaConnectorId} not found`);
+      if (!judgeCfg) throw new Error(`connector ${payload.judgeConnectorId} not found`);
+      const persona = this.ctx.registry.instantiate(personaCfg.type, personaCfg.settings, this.ctx.secrets);
+      const judge = this.ctx.registry.instantiate(judgeCfg.type, judgeCfg.settings, this.ctx.secrets);
+
+      const agentSnap = run.targetAgentSnapshot as any;
+      const authResolver = new AuthResolver(this.ctx.secrets);
+
+      const testCases = payload.caseIds.map(id => {
+        const tc = cases.findById(id);
+        if (!tc) throw new Error(`case ${id} not found`);
+        return {
+          id: tc.id,
+          intent: tc.intent,
+          personaSystemPrompt: tc.personaSystemPrompt,
+          successCriteria: tc.successCriteria,
+          maxTurns: tc.maxTurns,
+        };
+      });
+
+      this.runs.markStarted(runId);
+      this.emit({ runId, kind: 'run_started' });
+
+      const caseRunIdByCase = new Map<string, string>();
+      for (const cr of this.caseRuns.listByRun(runId)) caseRunIdByCase.set(cr.caseId, cr.id);
+
+      const result = await runBatch({
+        cases: testCases,
+        personaConnector: persona, personaModel: payload.personaModel,
+        judgeConnector: judge, judgeModel: payload.judgeModel,
+        concurrency: payload.concurrency ?? 3,
+        signal: abort.signal,
+        targetSendFor: () => async (history: Message[]) => {
+          const auth = await authResolver.resolve(agentSnap.authConfig);
+          const mergedHeaders = { ...auth.headers, ...agentSnap.httpConfig.headers };
+          const cfg = { ...agentSnap.httpConfig, headers: mergedHeaders };
+          return sendToTarget({ config: cfg, auth: agentSnap.authConfig, history, signal: abort.signal }, this.ctx.secrets);
+        },
+        onEvent: (e) => {
+          if (e.kind === 'case_start') {
+            const crId = caseRunIdByCase.get(e.caseId)!;
+            this.caseRuns.markStarted(crId);
+            this.emit({ runId, kind: 'case_start', caseId: e.caseId, caseRunId: crId });
+          } else if (e.kind === 'case_event' && e.inner.kind === 'turn') {
+            const crId = caseRunIdByCase.get(e.caseId)!;
+            this.caseRuns.appendTurn(crId, e.inner.turn);
+            this.emit({ runId, kind: 'turn', caseRunId: crId, turn: e.inner.turn });
+          } else if (e.kind === 'case_done') {
+            const crId = caseRunIdByCase.get(e.caseId)!;
+            const r = e.result;
+            if (r.ok) {
+              const jr = r.value.judgeResult;
+              this.caseRuns.finish(crId, {
+                status: 'completed', endReason: r.value.endReason,
+                ...(jr ? { judgeResult: jr, overallPass: jr.overallPass, score: jr.score } : {}),
+              });
+              this.emit({
+                runId, kind: 'case_done', caseRunId: crId, status: 'completed',
+                ...(jr ? { score: jr.score, pass: jr.overallPass } : {}),
+              });
+            } else {
+              // Fix 1: distinguish cancelled errors so computeRunStatus reflects cancellation
+              const isCancelled = r.error.category === 'cancelled';
+              this.caseRuns.finish(crId, {
+                status: isCancelled ? 'cancelled' : 'error',
+                error: r.error as unknown as Record<string, unknown>,
+              });
+              this.emit({ runId, kind: 'case_done', caseRunId: crId, status: isCancelled ? 'cancelled' : 'error' });
+            }
           }
-        }
-      },
-    });
+        },
+      });
 
-    aborters.delete(runId);
-    const status = result.ok ? this.computeRunStatus(runId) : 'failed';
-    const stats = result.ok ? this.computeStats(runId) : {};
-    this.runs.finish(runId, status, stats);
-    this.emit({ runId, kind: 'run_done', stats });
+      const status = result.ok ? this.computeRunStatus(runId) : 'failed';
+      const stats = result.ok ? this.computeStats(runId) : {};
+      this.runs.finish(runId, status, stats);
+      this.emit({ runId, kind: 'run_done', stats });
+    } catch (err) {
+      // Mark the run failed and notify the renderer so the UI doesn't hang
+      try { this.runs.finish(runId, 'failed', { error: String(err) }); } catch { /* ignore */ }
+      this.emit({ runId, kind: 'run_done', stats: { error: String(err) } });
+    } finally {
+      aborters.delete(runId);
+    }
   }
 
   cancel(runId: string): void {
