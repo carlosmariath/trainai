@@ -87,7 +87,14 @@ export function registerIpcHandlers(ctx: AppContext): void {
   // Validate a connector config with a tiny ping
   ipcMain.handle(IPC.ConnectorConfigValidate, async (_e, payload: { type: string; settings: any }) => {
     const conn = ctx.registry.instantiate(payload.type, payload.settings, ctx.secrets);
-    return conn.chat([{ role: 'user', content: 'ping' }], { model: payload.settings.model ?? 'claude-haiku-4-5-20251001', maxTokens: 5 });
+    const r = await conn.chat([{ role: 'user', content: 'ping' }], { model: payload.settings.model ?? 'claude-haiku-4-5-20251001', maxTokens: 5 });
+    if (r.ok) {
+      // Strip `raw` (provider class instance) before crossing the IPC boundary via
+      // structured clone — non-plain objects would throw DataCloneError at runtime.
+      const { raw: _raw, ...rest } = r.value;
+      return { ok: true as const, value: rest };
+    }
+    return r;
   });
 
   // Parse a raw conversation (heuristic or LLM-assisted fallback)
