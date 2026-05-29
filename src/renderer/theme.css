@@ -1,0 +1,21 @@
+:root {
+  --bg: #0b0b0d;
+  --bg-2: #15151a;
+  --bg-3: #1d1d24;
+  --border: #2a2a33;
+  --fg: #e6e6ea;
+  --fg-2: #a6a6b0;
+  --accent: #7aa2f7;
+  --good: #84c987;
+  --bad: #e57373;
+  --warn: #d6b969;
+}
+html, body, #root { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font-family: -apple-system, BlinkMacSystemFont, 'Inter', system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+button { background: var(--bg-3); color: var(--fg); border: 1px solid var(--border); padding: 6px 12px; border-radius: 6px; cursor: pointer; }
+button:hover { background: #25252e; }
+input, textarea, select { background: var(--bg-2); color: var(--fg); border: 1px solid var(--border); padding: 6px 10px; border-radius: 6px; font: inherit; }
