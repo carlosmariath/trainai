@@ -9,8 +9,12 @@ export function CaseList({ cases, conversations, onEdit, onRefresh }: {
     const conns = await ipc.connectors.list();
     if (conns.length === 0) { alert('Configure a connector first'); return; }
     const conn = conns[0]!;
-    await ipc.cases.extract(convId, { connectorId: conn.id, model: 'claude-sonnet-4-6' });
-    onRefresh();
+    try {
+      await ipc.cases.extract(convId, { connectorId: conn.id, model: 'claude-sonnet-4-6' });
+      onRefresh();
+    } catch (e) {
+      alert('Extraction failed: ' + String(e));
+    }
   }
 
   return (

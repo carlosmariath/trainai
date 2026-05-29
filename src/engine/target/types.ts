@@ -22,4 +22,5 @@ export type TargetCallInput = {
   history: Message[];
   sessionId?: string;
   signal?: AbortSignal;
+  queryParams?: Record<string, string>;
 };

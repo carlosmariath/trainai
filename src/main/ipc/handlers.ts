@@ -11,6 +11,7 @@ import { CaseRunRepo } from '../db/repos/case-run-repo';
 import { sendToTarget } from '../../engine/target/client';
 import { AuthResolver } from '../../engine/auth/resolver';
 import { parseConversation } from '../../engine/parsers';
+import { detectFormat } from '../../engine/parsers/heuristic';
 import { extractTestCase } from '../../engine/pipeline/extract';
 
 export function registerIpcHandlers(ctx: AppContext): void {
@@ -74,6 +75,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
       config: { ...payload.httpConfig, headers: mergedHeaders },
       auth: payload.authConfig,
       history: [{ role: 'user', content: 'hello, this is a smoke test' }],
+      ...(Object.keys(auth.query).length ? { queryParams: auth.query } : {}),
     }, ctx.secrets);
   });
 
@@ -99,9 +101,15 @@ export function registerIpcHandlers(ctx: AppContext): void {
 
   // Parse a raw conversation (heuristic or LLM-assisted fallback)
   ipcMain.handle('conversation:parse', async (_e, { raw, connectorId, model, hint }: { raw: string; connectorId?: string; model?: string; hint?: string }) => {
+    const strategy = detectFormat(raw).strategy;
+    const needsLlm = strategy === 'llm-assisted' || strategy === 'pattern-slack';
     const cfg = connectorId ? conns.findById(connectorId) : conns.list()[0];
-    if (!cfg) return { ok: false, error: 'no connector configured' };
-    const llm = ctx.registry.instantiate(cfg.type, cfg.settings, ctx.secrets);
+    if (needsLlm && !cfg) return { ok: false, error: 'This conversation format needs an LLM connector to parse. Configure a connector first, or import a structured JSON/CSV/WhatsApp export.' };
+    // For non-LLM strategies, parseConversation won't call the connector, but the facade signature
+    // requires one. Pass a throwing stub when there's genuinely no connector and it's not needed.
+    const llm = cfg
+      ? ctx.registry.instantiate(cfg.type, cfg.settings, ctx.secrets)
+      : { chat: async () => { throw new Error('no connector'); } } as any;
     return parseConversation(raw, { llmConnector: llm, model: model ?? 'claude-sonnet-4-6', ...(hint ? { hint } : {}) });
   });
 

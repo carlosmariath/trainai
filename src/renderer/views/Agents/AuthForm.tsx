@@ -69,6 +69,20 @@ export function AuthForm({ value, onChange }: { value: AuthConfig; onChange: (v:
           </select></label>
         </>
       )}
+      {value.type === 'oauth2_password' && (
+        <>
+          <label>Token URL<input value={value.token_url} onChange={e => update({ token_url: e.target.value } as any)} /></label>
+          <label>Client ID<input value={value.client_id} onChange={e => update({ client_id: e.target.value } as any)} /></label>
+          <label>Username<input value={value.username} onChange={e => update({ username: e.target.value } as any)} /></label>
+          <label>Password secret<select value={value.password_secret_ref} onChange={e => update({ password_secret_ref: e.target.value } as any)}>
+            <option value="">— select —</option>{secrets.map(s => <option key={s}>{s}</option>)}
+          </select></label>
+          <label>Client secret (optional)<select value={value.client_secret_secret_ref ?? ''} onChange={e => update({ client_secret_secret_ref: e.target.value || undefined } as any)}>
+            <option value="">— none —</option>{secrets.map(s => <option key={s}>{s}</option>)}
+          </select></label>
+          <label>Scope (optional)<input value={value.scope ?? ''} onChange={e => update({ scope: e.target.value || undefined } as any)} /></label>
+        </>
+      )}
       {value.type === 'custom_header' && (
         <>
           <label>Header name<input value={value.header_name} onChange={e => update({ header_name: e.target.value } as any)} /></label>

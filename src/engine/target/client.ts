@@ -26,6 +26,13 @@ export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore
   const { config, history, sessionId } = input;
   const userMessage = history.at(-1)?.content ?? '';
 
+  let url = config.url;
+  if (input.queryParams && Object.keys(input.queryParams).length > 0) {
+    const u = new URL(config.url);
+    for (const [k, v] of Object.entries(input.queryParams)) u.searchParams.set(k, v);
+    url = u.toString();
+  }
+
   const ctx: Record<string, unknown> = {
     user_message: userMessage,
     messages: history,
@@ -59,7 +66,7 @@ export async function sendToTarget(input: TargetCallInput, _secrets: SecretStore
         body: config.method === 'POST' ? body : null,
         signal: combinedSignal,
       };
-      resp = await fetch(config.url, fetchInit);
+      resp = await fetch(url, fetchInit);
     } catch (e: unknown) {
       if (input.signal?.aborted) return err({ category: 'cancelled' });
       lastErr = { category: 'target_timeout' };

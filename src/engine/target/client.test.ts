@@ -118,6 +118,28 @@ describe('sendToTarget retry', () => {
   });
 });
 
+describe('sendToTarget queryParams', () => {
+  it('appends queryParams to the URL', async () => {
+    let receivedUrl = '';
+    server.use(http.post('https://q.example/agent', ({ request }) => {
+      receivedUrl = request.url;
+      return HttpResponse.json({ out: 'ok' });
+    }));
+    const r = await sendToTarget({
+      config: {
+        url: 'https://q.example/agent', method: 'POST', headers: {},
+        sessionMode: 'stateless', bodyTemplate: '{"x":"{{user_message}}"}',
+        responseTextPath: '$.out', timeoutMs: 5000, retries: 0, retryOnStatuses: [],
+      },
+      auth: { type: 'none' },
+      history: [{ role: 'user', content: 'hi' }],
+      queryParams: { api_key: 'KEY123' },
+    }, new InMemorySecretStore());
+    expect(r.ok).toBe(true);
+    expect(receivedUrl).toContain('api_key=KEY123');
+  });
+});
+
 describe('sendToTarget no-listener-leak on success', () => {
   // Regression test: each successful call must remove its abort listener from the
   // shared run signal (input.signal) so that a long-lived AbortController used

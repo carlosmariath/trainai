@@ -97,7 +97,10 @@ export class RunCoordinator {
           const auth = await authResolver.resolve(agentSnap.authConfig);
           const mergedHeaders = { ...auth.headers, ...agentSnap.httpConfig.headers };
           const cfg = { ...agentSnap.httpConfig, headers: mergedHeaders };
-          return sendToTarget({ config: cfg, auth: agentSnap.authConfig, history, signal: abort.signal }, this.ctx.secrets);
+          return sendToTarget({
+            config: cfg, auth: agentSnap.authConfig, history, signal: abort.signal,
+            ...(Object.keys(auth.query).length ? { queryParams: auth.query } : {}),
+          }, this.ctx.secrets);
         },
         onEvent: (e) => {
           if (e.kind === 'case_start') {
