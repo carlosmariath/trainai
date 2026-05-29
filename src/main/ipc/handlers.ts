@@ -1,6 +1,7 @@
 import { ipcMain } from 'electron';
 import { IPC } from '../../shared/ipc-channels';
 import type { AppContext } from '../app-context';
+import { RunCoordinator } from './run-coordinator';
 import { ConversationRepo, type ConversationInput } from '../db/repos/conversation-repo';
 import { TestCaseRepo, type TestCaseInput } from '../db/repos/test-case-repo';
 import { TargetAgentRepo, type TargetAgentInput } from '../db/repos/target-agent-repo';
@@ -55,6 +56,10 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.RunGet, (_e, id: string) => runs.findById(id));
   ipcMain.handle(IPC.CaseRunListByRun, (_e, runId: string) => caseRuns.listByRun(runId));
 
-  // RunCreate/RunStart/RunCancel handlers — implemented in Task 9.5 (run-coordinator)
+  const coord = new RunCoordinator(ctx);
+  ipcMain.handle(IPC.RunCreate, (_e, p) => coord.create(p));
+  ipcMain.handle(IPC.RunStart, (_e, id: string) => { void coord.start(id); return { ok: true }; });
+  ipcMain.handle(IPC.RunCancel, (_e, id: string) => coord.cancel(id));
+
   // TestCaseExtract, TargetAgentSmokeTest/TestToken, ConnectorConfigValidate, conversation:parse — implemented in Task 9.6
 }
