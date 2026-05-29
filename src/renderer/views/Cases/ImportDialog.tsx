@@ -15,6 +15,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
   const [parsed, setParsed] = useState<ParsedResult | null>(null);
   const [title, setTitle] = useState('');
   const [parsing, setParsing] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]; if (!f) return;
@@ -33,14 +34,19 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
 
   async function save() {
     if (!parsed) return;
-    await ipc.conversations.import({
-      title: title || 'Untitled',
-      sourceFormat: mode,
-      parsedTurns: parsed.turns,
-      parseStrategy: parsed.strategy,
-      parseWarnings: parsed.warnings,
-    });
-    onClose();
+    setSaving(true);
+    try {
+      await ipc.conversations.import({
+        title: title || 'Untitled',
+        sourceFormat: mode,
+        parsedTurns: parsed.turns,
+        parseStrategy: parsed.strategy,
+        parseWarnings: parsed.warnings,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -86,8 +92,8 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
           )}
 
           <div>
-            <Button onClick={doParse} disabled={!raw || parsing} variant="secondary">
-              {parsing ? 'Parsing…' : 'Parse'}
+            <Button onClick={doParse} disabled={!raw} loading={parsing} variant="secondary">
+              Parse
             </Button>
           </div>
 
@@ -95,7 +101,7 @@ export function ImportDialog({ onClose }: { onClose: () => void }) {
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          {parsed && <Button onClick={save}>Save conversation</Button>}
+          {parsed && <Button onClick={save} loading={saving}>Save conversation</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

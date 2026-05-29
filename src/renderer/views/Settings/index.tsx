@@ -25,6 +25,7 @@ export function SettingsView() {
   const [label, setLabel] = useState('');
   const [value, setValue] = useState('');
   const [language, setLanguage] = useState<'pt' | 'en'>('pt');
+  const [adding, setAdding] = useState(false);
 
   async function refresh() { setSecrets(await ipc.secrets.list()); }
   useEffect(() => { void refresh(); }, []);
@@ -38,6 +39,7 @@ export function SettingsView() {
   }
 
   async function add() {
+    setAdding(true);
     try {
       await ipc.secrets.write(label, value);
       toast.success('Secret salvo');
@@ -46,6 +48,8 @@ export function SettingsView() {
       void refresh();
     } catch (e) {
       toast.error('Falha ao salvar: ' + String(e));
+    } finally {
+      setAdding(false);
     }
   }
 
@@ -131,7 +135,7 @@ export function SettingsView() {
                   onChange={e => setValue(e.target.value)}
                 />
               </Field>
-              <Button onClick={() => void add()} disabled={!label || !value}>
+              <Button onClick={() => void add()} loading={adding} disabled={!label || !value}>
                 Add
               </Button>
             </div>

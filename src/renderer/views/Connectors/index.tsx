@@ -23,6 +23,8 @@ export function ConnectorsView() {
   const [name, setName] = useState('');
   const [settings, setSettings] = useState<any>({});
   const [validation, setValidation] = useState<any>(null);
+  const [validating, setValidating] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function refresh() {
     setPlugins(await ipc.connectors.plugins());
@@ -39,6 +41,7 @@ export function ConnectorsView() {
 
   async function save() {
     if (!creating) return;
+    setSaving(true);
     try {
       await ipc.connectors.create({ type: creating, name, settings, secretRefs: {} });
       toast.success('Connector saved');
@@ -46,15 +49,20 @@ export function ConnectorsView() {
       void refresh();
     } catch (e) {
       toast.error('Save failed: ' + String(e));
+    } finally {
+      setSaving(false);
     }
   }
 
   async function validate() {
     if (!creating) return;
+    setValidating(true);
     try {
       setValidation(await ipc.connectors.validate(creating, settings));
     } catch (e) {
       toast.error('Validation failed: ' + String(e));
+    } finally {
+      setValidating(false);
     }
   }
 
@@ -138,8 +146,8 @@ export function ConnectorsView() {
                 <SchemaForm schema={activePlugin.settingsSchema} value={settings} onChange={setSettings} />
 
                 <div className="flex items-center gap-2 border-t border-border pt-3.5">
-                  <Button size="sm" variant="secondary" onClick={validate}>Validate</Button>
-                  <Button size="sm" onClick={save} disabled={!name}>Save</Button>
+                  <Button size="sm" variant="secondary" loading={validating} onClick={validate}>Validate</Button>
+                  <Button size="sm" onClick={save} loading={saving} disabled={!name}>Save</Button>
                   <Button size="sm" variant="ghost" onClick={resetForm}>Cancel</Button>
                 </div>
 

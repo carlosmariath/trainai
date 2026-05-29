@@ -26,23 +26,41 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
   const [auth, setAuth] = useState(initial.authConfig ?? { type: 'none' as const });
   const [smokeResult, setSmokeResult] = useState<any>(null);
   const [tokenOk, setTokenOk] = useState<boolean | null>(null);
+  const [testingToken, setTestingToken] = useState(false);
+  const [smoking, setSmoking] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   async function testToken() {
-    const r = await ipc.agents.testToken(auth);
-    setTokenOk(r.ok);
-    if (!r.ok) toast.error('Token fetch failed: ' + r.error);
-    else toast.success('Token fetched');
+    setTestingToken(true);
+    try {
+      const r = await ipc.agents.testToken(auth);
+      setTokenOk(r.ok);
+      if (!r.ok) toast.error('Token fetch failed: ' + r.error);
+      else toast.success('Token fetched');
+    } finally {
+      setTestingToken(false);
+    }
   }
   async function smokeTest() {
-    const r = await ipc.agents.smokeTest(http, auth);
-    setSmokeResult(r);
-    if (r?.ok) toast.success('Smoke test passed');
-    else toast.error('Smoke test failed');
+    setSmoking(true);
+    try {
+      const r = await ipc.agents.smokeTest(http, auth);
+      setSmokeResult(r);
+      if (r?.ok) toast.success('Smoke test passed');
+      else toast.error('Smoke test failed');
+    } finally {
+      setSmoking(false);
+    }
   }
   async function save() {
-    if (initial.id) await ipc.agents.update(initial.id, { name, httpConfig: http, authConfig: auth });
-    else await ipc.agents.create({ name, httpConfig: http, authConfig: auth });
-    onClose();
+    setSaving(true);
+    try {
+      if (initial.id) await ipc.agents.update(initial.id, { name, httpConfig: http, authConfig: auth });
+      else await ipc.agents.create({ name, httpConfig: http, authConfig: auth });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -107,7 +125,7 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
               <AuthForm value={auth} onChange={setAuth} />
               {auth.type.startsWith('oauth2') && (
                 <div className="flex items-center gap-2">
-                  <Button size="sm" variant="secondary" onClick={testToken}>Test fetch token</Button>
+                  <Button size="sm" variant="secondary" loading={testingToken} onClick={testToken}>Test fetch token</Button>
                   {tokenOk === true && <Badge variant="pass">Token fetched</Badge>}
                 </div>
               )}
@@ -115,7 +133,7 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
 
             <TabsContent value="smoke" className="mt-4 flex flex-col gap-3">
               <div>
-                <Button size="sm" variant="secondary" onClick={smokeTest}>Send smoke test</Button>
+                <Button size="sm" variant="secondary" loading={smoking} onClick={smokeTest}>Send smoke test</Button>
               </div>
               {smokeResult && (
                 <div className="flex flex-col gap-2">
@@ -161,7 +179,7 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={save} disabled={!name || !http.url}>Save</Button>
+          <Button onClick={save} loading={saving} disabled={!name || !http.url}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

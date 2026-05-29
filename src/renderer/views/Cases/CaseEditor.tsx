@@ -10,14 +10,20 @@ import {
 
 export function CaseEditor({ testCase, onClose }: { testCase: TestCase; onClose: () => void }) {
   const [draft, setDraft] = useState(testCase);
+  const [saving, setSaving] = useState(false);
   async function save() {
-    await ipc.cases.update(testCase.id, {
-      title: draft.title, intent: draft.intent,
-      personaSystemPrompt: draft.personaSystemPrompt,
-      successCriteria: draft.successCriteria,
-      maxTurns: draft.maxTurns,
-    });
-    onClose();
+    setSaving(true);
+    try {
+      await ipc.cases.update(testCase.id, {
+        title: draft.title, intent: draft.intent,
+        personaSystemPrompt: draft.personaSystemPrompt,
+        successCriteria: draft.successCriteria,
+        maxTurns: draft.maxTurns,
+      });
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   }
   function addCriterion() {
     setDraft({ ...draft, successCriteria: [...draft.successCriteria, { id: `c${draft.successCriteria.length + 1}`, description: '', required: true }] });
@@ -95,7 +101,7 @@ export function CaseEditor({ testCase, onClose }: { testCase: TestCase; onClose:
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={save}>Save</Button>
+          <Button onClick={save} loading={saving}>Save</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

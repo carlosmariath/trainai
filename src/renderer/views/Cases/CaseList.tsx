@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { MessagesSquare, FlaskConical, Wand2, Pencil, Trash2 } from 'lucide-react';
 import type { Conversation, TestCase } from '../../../shared/types';
 import { ipc } from '../../ipc/client';
@@ -8,16 +9,21 @@ export function CaseList({ cases, conversations, onEdit, onRefresh, onImport }: 
   cases: TestCase[]; conversations: Conversation[];
   onEdit: (c: TestCase) => void; onRefresh: () => void; onImport: () => void;
 }) {
+  const [extractingId, setExtractingId] = useState<string | null>(null);
+
   async function extract(convId: string) {
     const conns = await ipc.connectors.list();
     if (conns.length === 0) { toast.error('Configure a connector first'); return; }
     const conn = conns[0]!;
+    setExtractingId(convId);
     try {
       await ipc.cases.extract(convId, { connectorId: conn.id, model: 'claude-sonnet-4-6' });
       toast.success('Case extracted');
       onRefresh();
     } catch (e) {
       toast.error('Extraction failed: ' + String(e));
+    } finally {
+      setExtractingId(null);
     }
   }
 
@@ -57,8 +63,14 @@ export function CaseList({ cases, conversations, onEdit, onRefresh, onImport }: 
                   <span className="truncate text-sm font-medium text-fg">{c.title}</span>
                   <Badge className="font-mono">{c.parseStrategy}</Badge>
                 </div>
-                <Button size="sm" variant="secondary" onClick={() => extract(c.id)}>
-                  <Wand2 size={14} />
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={extractingId === c.id}
+                  disabled={extractingId !== null && extractingId !== c.id}
+                  onClick={() => extract(c.id)}
+                >
+                  {extractingId !== c.id && <Wand2 size={14} />}
                   Extract case
                 </Button>
               </CardRow>

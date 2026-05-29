@@ -174,9 +174,9 @@ export function NewRunDialog({ onClose, onStarted }: { onClose: () => void; onSt
         </DialogBody>
         <DialogFooter>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button onClick={start} disabled={!canStart}>
-            <Play size={16} />
-            {starting ? 'Starting…' : 'Start'}
+          <Button onClick={start} disabled={!canStart} loading={starting}>
+            {!starting && <Play size={16} />}
+            Start
           </Button>
         </DialogFooter>
       </DialogContent>
