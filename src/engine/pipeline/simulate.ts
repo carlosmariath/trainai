@@ -29,6 +29,16 @@ export type SimulateResult = {
 
 const PERSONA_SYSTEM = (sysPrompt: string) => `${sysPrompt}${PERSONA_INSTRUCTIONS_SUFFIX}`;
 
+function normalized(s: string): string { return s.toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+function jaccard(a: string, b: string): number {
+  const A = new Set(normalized(a).split(' '));
+  const B = new Set(normalized(b).split(' '));
+  const inter = [...A].filter(x => B.has(x)).length;
+  const union = new Set([...A, ...B]).size || 1;
+  return inter / union;
+}
+
 export async function simulate(input: SimulateInput): Promise<Result<SimulateResult, EngineError>> {
   const { personaConnector, personaModel, targetSend, maxTurns, signal, onEvent, intent } = input;
   const transcript: TranscriptTurn[] = [];
@@ -92,6 +102,16 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
     };
     transcript.push(targetTurn);
     onEvent?.({ kind: 'turn', turn: targetTurn });
+
+    const prevTargets = transcript.filter(t => t.role === 'target');
+    if (prevTargets.length >= 2) {
+      const last = prevTargets[prevTargets.length - 1]!.text;
+      const prev = prevTargets[prevTargets.length - 2]!.text;
+      if (jaccard(last, prev) > 0.85) {
+        endReason = 'target_looping';
+        break;
+      }
+    }
 
     personaMessages.push({ role: 'user', content: targetResp.value.text });
   }

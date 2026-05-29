@@ -39,12 +39,25 @@ describe('simulate', () => {
 
   it('ends with max_turns_reached when neither side gives up', async () => {
     const persona = scriptedPersona(Array(20).fill({ message: 'x', state: 'continue' }));
+    let tc = 0;
+    const varyingTarget = vi.fn(async () => ok({ text: `reply ${tc++}`, status: 200, latencyMs: 5 }));
     const r = await simulate({
       personaSystemPrompt: 'You are a customer.',
       intent: 'i', personaConnector: persona, personaModel: 'm',
-      targetSend: fakeTarget, maxTurns: 4,
+      targetSend: varyingTarget, maxTurns: 4,
     });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.value.endReason).toBe('max_turns_reached');
+  });
+
+  it('detects target loop and ends with target_looping', async () => {
+    const persona = scriptedPersona(Array(10).fill({ message: 'ainda preciso de ajuda', state: 'continue' }));
+    const repeatTarget = vi.fn(async () => ok({ text: 'desculpe, pode repetir?', status: 200, latencyMs: 1 }));
+    const r = await simulate({
+      personaSystemPrompt: 'p', intent: 'i', personaConnector: persona,
+      personaModel: 'm', targetSend: repeatTarget, maxTurns: 10,
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.value.endReason).toBe('target_looping');
   });
 });
