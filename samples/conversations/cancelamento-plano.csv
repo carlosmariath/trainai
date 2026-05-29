@@ -1,0 +1,9 @@
+speaker,text
+customer,"Oi, quero cancelar meu plano de assinatura. Tá muito caro e não uso quase nada."
+agent,"Olá! Entendo. Antes de cancelar, posso te oferecer o plano básico por R$ 19,90/mês, metade do valor atual. Te atende?"
+customer,"Não, eu realmente quero cancelar. Já decidi."
+agent,"Sem problemas. Só preciso confirmar: o cancelamento encerra o acesso ao final do ciclo atual, em 28/05. Você mantém o uso até lá. Confirma o cancelamento?"
+customer,"Confirmo. E não quero ser cobrado de novo."
+agent,"Cancelamento registrado. Você não será cobrado no próximo ciclo. Enviei a confirmação por e-mail com o protocolo CN-90412. Mais alguma coisa?"
+customer,"Só isso. Obrigada."
+agent,"Por nada! Sentiremos sua falta. Até logo."

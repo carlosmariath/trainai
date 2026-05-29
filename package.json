@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run rebuild:electron && vite",
     "build": "tsc --noEmit && vite build && electron-builder",
     "test": "npm run rebuild:node && vitest run",
     "test:watch": "npm run rebuild:node && vitest",

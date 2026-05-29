@@ -1,0 +1,11 @@
+[
+  { "role": "user", "content": "Boa tarde, comprei um fone de ouvido na semana passada e ele chegou com defeito — o lado direito não funciona. Quero meu dinheiro de volta." },
+  { "role": "assistant", "content": "Boa tarde! Lamento pelo transtorno. Pode me informar o número do pedido?" },
+  { "role": "user", "content": "É o pedido 48217." },
+  { "role": "assistant", "content": "Obrigado. Encontrei o pedido 48217 — fone Bluetooth XZ, entregue em 12/05. Para reembolso preciso confirmar: você prefere reembolso no cartão ou troca por um novo aparelho?" },
+  { "role": "user", "content": "Reembolso no cartão, não quero mais arriscar outro defeito." },
+  { "role": "assistant", "content": "Entendido. O reembolso de R$ 249,90 será estornado no seu cartão em até 7 dias úteis. Vou gerar uma etiqueta de devolução gratuita que enviarei ao seu e-mail. Confirma o e-mail cadastrado?" },
+  { "role": "user", "content": "Sim, é o mesmo e-mail. Obrigado pela ajuda!" },
+  { "role": "assistant", "content": "Perfeito! Etiqueta enviada. Assim que postarmos o recebimento do produto, o estorno é liberado. Posso ajudar em algo mais?" },
+  { "role": "user", "content": "Não, era só isso. Valeu!" }
+]
