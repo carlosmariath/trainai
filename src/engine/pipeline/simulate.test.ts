@@ -61,6 +61,26 @@ describe('simulate', () => {
     if (r.ok) expect(r.value.endReason).toBe('target_looping');
   });
 
+  it('emits thinking events before persona and target calls', async () => {
+    const persona = scriptedPersona([
+      { message: 'quero cancelar', state: 'continue' },
+      { message: 'obrigado!', state: 'satisfied' },
+    ]);
+    const seq: string[] = [];
+    const r = await simulate({
+      personaSystemPrompt: 'You are a customer.',
+      intent: 'cancelar conta',
+      personaConnector: persona,
+      personaModel: 'm',
+      targetSend: fakeTarget,
+      maxTurns: 10,
+      onEvent: e => seq.push(e.kind === 'thinking' ? `thinking:${e.actor}` : e.kind),
+    });
+    expect(r.ok).toBe(true);
+    // persona thinking → persona turn → target thinking → target turn → ...
+    expect(seq.slice(0, 4)).toEqual(['thinking:persona', 'turn', 'thinking:target', 'turn']);
+  });
+
   it('ends with target_error and still fires end event when target fails', async () => {
     const persona = scriptedPersona(Array(5).fill({ message: 'help', state: 'continue' }));
     const failTarget = vi.fn(async () => err({ category: 'target_http' as const, status: 500 }));

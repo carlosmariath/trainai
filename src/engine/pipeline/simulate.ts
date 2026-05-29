@@ -20,7 +20,7 @@ export type SimulateInput = {
   targetSend: TargetSend;
   maxTurns: number;
   signal?: AbortSignal;
-  onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason }) => void;
+  onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason } | { kind: 'thinking'; actor: 'persona' | 'target' }) => void;
   language?: Language;
 };
 
@@ -66,6 +66,7 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
       ...(signal ? { signal } : {}),
     };
 
+    onEvent?.({ kind: 'thinking', actor: 'persona' });
     const personaResp = await personaConnector.chat(personaMessages, personaOpts);
     if (!personaResp.ok) return err(personaResp.error);
 
@@ -98,6 +99,7 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
       role: t.role === 'persona' ? ('user' as const) : ('assistant' as const),
       content: t.text,
     }));
+    onEvent?.({ kind: 'thinking', actor: 'target' });
     const targetResp = await targetSend(visibleHistory);
     if (!targetResp.ok) {
       transcript.push({ role: 'target', text: `[ERROR: ${targetResp.error.category}]`, latencyMs: 0 });

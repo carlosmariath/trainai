@@ -116,6 +116,9 @@ export class RunCoordinator {
             const crId = caseRunIdByCase.get(e.caseId)!;
             this.caseRuns.appendTurn(crId, e.inner.turn);
             this.emit({ runId, kind: 'turn', caseRunId: crId, turn: e.inner.turn });
+          } else if (e.kind === 'case_event' && e.inner.kind === 'thinking') {
+            const crId = caseRunIdByCase.get(e.caseId)!;
+            this.emit({ runId, kind: 'thinking', caseRunId: crId, actor: e.inner.actor });
           } else if (e.kind === 'case_done') {
             const crId = caseRunIdByCase.get(e.caseId)!;
             const r = e.result;

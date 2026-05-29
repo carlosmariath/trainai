@@ -12,4 +12,5 @@ export type RunEvent =
   | { runId: string; kind: 'case_start'; caseId: string; caseRunId: string }
   | { runId: string; kind: 'turn'; caseRunId: string; turn: import('../main/db/repos/case-run-repo').TranscriptTurn }
   | { runId: string; kind: 'case_done'; caseRunId: string; status: 'completed'|'error'|'cancelled'; score?: number; pass?: boolean }
+  | { runId: string; kind: 'thinking'; caseRunId: string; actor: 'persona' | 'target' }
   | { runId: string; kind: 'run_done'; stats: Record<string, unknown> };

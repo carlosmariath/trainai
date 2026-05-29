@@ -22,7 +22,7 @@ export type RunCaseInput = {
   targetSend: TargetSend;
   signal?: AbortSignal;
   language?: Language;
-  onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason } | { kind: 'judged'; judgeResult: JudgeResult }) => void;
+  onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason } | { kind: 'judged'; judgeResult: JudgeResult } | { kind: 'thinking'; actor: 'persona' | 'target' }) => void;
 };
 
 export type RunCaseResult = {
@@ -41,7 +41,7 @@ export async function runCase(input: RunCaseInput): Promise<Result<RunCaseResult
     maxTurns: input.testCase.maxTurns,
     ...(input.signal ? { signal: input.signal } : {}),
     ...(input.language ? { language: input.language } : {}),
-    ...(input.onEvent ? { onEvent: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason }) => input.onEvent!(e) } : {}),
+    ...(input.onEvent ? { onEvent: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason } | { kind: 'thinking'; actor: 'persona' | 'target' }) => input.onEvent!(e) } : {}),
   };
 
   const sim = await simulate(simInput);

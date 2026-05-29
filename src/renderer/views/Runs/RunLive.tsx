@@ -50,11 +50,40 @@ const caseStatusLabel: Record<CaseRunStatus, string> = {
   cancelled: 'cancelled',
 };
 
+function TypingIndicator({ actor }: { actor: 'persona' | 'target' }) {
+  const isPersona = actor === 'persona';
+  return (
+    <div
+      className={cn(
+        'flex max-w-[88%] flex-col gap-1 animate-in fade-in duration-200',
+        isPersona ? 'items-start self-start' : 'items-start self-end',
+      )}
+    >
+      <span className="text-[11px] uppercase tracking-wide text-fg-faint">
+        {isPersona ? 'persona' : 'target'}
+      </span>
+      <div
+        className={cn(
+          'rounded-lg px-3 py-2 text-fg-muted',
+          isPersona ? 'bg-accent-muted' : 'border border-border bg-elevated',
+        )}
+      >
+        <span className="flex items-center gap-1">
+          <span className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-current" style={{ animationDelay: '0ms' }} />
+          <span className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-current" style={{ animationDelay: '150ms' }} />
+          <span className="typing-dot inline-block h-1.5 w-1.5 rounded-full bg-current" style={{ animationDelay: '300ms' }} />
+        </span>
+      </div>
+    </div>
+  );
+}
+
 export function RunLive() {
   const { id } = useParams<{ id: string }>();
   const [run, setRun] = useState<Run | null>(null);
   const [caseRuns, setCaseRuns] = useState<CaseRun[]>([]);
   const [active, setActive] = useState<string | null>(null);
+  const [thinking, setThinking] = useState<Record<string, 'persona' | 'target' | null>>({});
 
   const refresh = useCallback(async () => {
     if (!id) return;
@@ -66,7 +95,13 @@ export function RunLive() {
   useRunEvents(useCallback((e: RunEvent) => {
     if (e.kind === 'turn') {
       setCaseRuns(prev => prev.map(c => c.id === e.caseRunId ? { ...c, transcript: [...c.transcript, e.turn] } : c));
-    } else if (e.kind === 'case_done' || e.kind === 'case_start' || e.kind === 'run_done') {
+      setThinking(prev => ({ ...prev, [e.caseRunId]: null }));
+    } else if (e.kind === 'thinking') {
+      setThinking(prev => ({ ...prev, [e.caseRunId]: e.actor }));
+    } else if (e.kind === 'case_done') {
+      setThinking(prev => ({ ...prev, [e.caseRunId]: null }));
+      void refresh();
+    } else if (e.kind === 'case_start' || e.kind === 'run_done') {
       void refresh();
     }
   }, [refresh]), id);
@@ -217,6 +252,12 @@ export function RunLive() {
                       </div>
                     );
                   })}
+                  {(() => {
+                    const t = thinking[activeCr.id];
+                    return t && activeCr.status === 'running'
+                      ? <TypingIndicator actor={t} />
+                      : null;
+                  })()}
                 </div>
 
                 {/* Judge verdict panel */}
