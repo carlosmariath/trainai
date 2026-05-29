@@ -89,6 +89,11 @@ CREATE INDEX idx_case_run_run ON case_run(run_id);
 CREATE INDEX idx_case_run_case ON case_run(case_id);
 `;
 
+const APP_SETTING_SQL = `
+CREATE TABLE app_setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+`;
+
 export const migrations: Migration[] = [
   { id: '001_initial', sql: INITIAL_SQL },
+  { id: '002_app_setting', sql: APP_SETTING_SQL },
 ];

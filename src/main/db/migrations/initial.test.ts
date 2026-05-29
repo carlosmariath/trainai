@@ -9,7 +9,7 @@ describe('initial migration', () => {
     runMigrations(db, migrations);
     const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all() as { name: string }[];
     expect(tables.map(t => t.name)).toEqual(
-      ['_migrations','case_run','connector_config','conversation','run','run_config','target_agent','test_case']
+      ['_migrations','app_setting','case_run','connector_config','conversation','run','run_config','target_agent','test_case']
     );
   });
 });

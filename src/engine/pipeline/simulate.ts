@@ -3,6 +3,7 @@ import type { Result } from '../result';
 import type { EngineError } from '../errors';
 import { ok, err } from '../result';
 import { PERSONA_TURN_SCHEMA, PERSONA_INSTRUCTIONS_SUFFIX } from './prompts/persona';
+import { type Language, languageDirective } from './prompts/language';
 import type { TranscriptTurn } from '../../main/db/repos/case-run-repo';
 
 export type EndReason =
@@ -20,6 +21,7 @@ export type SimulateInput = {
   maxTurns: number;
   signal?: AbortSignal;
   onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason }) => void;
+  language?: Language;
 };
 
 export type SimulateResult = {
@@ -48,8 +50,9 @@ export async function simulate(input: SimulateInput): Promise<Result<SimulateRes
   let endReason: EndReason = 'max_turns_reached';
   let lastTargetText: string | undefined;
 
+  const lang = input.language ?? 'pt';
   const personaMessages: Message[] = [
-    { role: 'system', content: PERSONA_SYSTEM(input.personaSystemPrompt) },
+    { role: 'system', content: `${PERSONA_SYSTEM(input.personaSystemPrompt)}\n${languageDirective(lang)}` },
     { role: 'user', content: `Your goal: ${intent}\nOpen the conversation. Respond as JSON.` },
   ];
 

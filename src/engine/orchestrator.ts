@@ -6,6 +6,7 @@ import { simulate, type EndReason, type TargetSend } from './pipeline/simulate';
 import { judge } from './pipeline/judge';
 import type { JudgeResult, TranscriptTurn } from '../main/db/repos/case-run-repo';
 import type { SuccessCriterion } from '../main/db/repos/test-case-repo';
+import type { Language } from './pipeline/prompts/language';
 
 export type RunCaseInput = {
   testCase: {
@@ -20,6 +21,7 @@ export type RunCaseInput = {
   judgeModel: string;
   targetSend: TargetSend;
   signal?: AbortSignal;
+  language?: Language;
   onEvent?: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason } | { kind: 'judged'; judgeResult: JudgeResult }) => void;
 };
 
@@ -38,6 +40,7 @@ export async function runCase(input: RunCaseInput): Promise<Result<RunCaseResult
     targetSend: input.targetSend,
     maxTurns: input.testCase.maxTurns,
     ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.language ? { language: input.language } : {}),
     ...(input.onEvent ? { onEvent: (e: { kind: 'turn'; turn: TranscriptTurn } | { kind: 'end'; reason: EndReason }) => input.onEvent!(e) } : {}),
   };
 
@@ -51,6 +54,7 @@ export async function runCase(input: RunCaseInput): Promise<Result<RunCaseResult
     connector: input.judgeConnector,
     model: input.judgeModel,
     ...(input.signal ? { signal: input.signal } : {}),
+    ...(input.language ? { language: input.language } : {}),
   };
 
   const j = await judge(judgeInput);
@@ -69,6 +73,7 @@ export type BatchInput = {
   targetSendFor: (caseId: string) => TargetSend;
   concurrency?: number;
   signal?: AbortSignal;
+  language?: Language;
   onEvent?: (e:
     | { kind: 'case_start'; caseId: string }
     | { kind: 'case_event'; caseId: string; inner: Parameters<NonNullable<RunCaseInput['onEvent']>>[0] }
@@ -102,6 +107,7 @@ export async function runBatch(input: BatchInput): Promise<Result<BatchItem[], E
         onEvent: (e: Parameters<NonNullable<RunCaseInput['onEvent']>>[0]) =>
           input.onEvent?.({ kind: 'case_event', caseId: id, inner: e }),
         ...(input.signal ? { signal: input.signal } : {}),
+        ...(input.language ? { language: input.language } : {}),
       };
       const r = await runCase(rcInput);
       results.push({ caseId: id, result: r });

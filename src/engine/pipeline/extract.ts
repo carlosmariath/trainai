@@ -3,6 +3,7 @@ import type { Result } from '../result';
 import type { EngineError } from '../errors';
 import { ok, err } from '../result';
 import { EXTRACTOR_SYSTEM, EXTRACTOR_SCHEMA } from './prompts/extractor';
+import { type Language, languageDirective } from './prompts/language';
 import type { CanonicalTurn } from '../parsers/types';
 import type { SuccessCriterion } from '../../main/db/repos/test-case-repo';
 
@@ -12,6 +13,7 @@ export type ExtractInput = {
   model: string;
   hint?: string;
   signal?: AbortSignal;
+  language?: Language;
 };
 
 export type ExtractedCase = {
@@ -33,6 +35,9 @@ export async function extractTestCase(input: ExtractInput): Promise<Result<Extra
     ? `Hint: ${input.hint}\n\n--- TRANSCRIPT ---\n${transcript}`
     : transcript;
 
+  const lang = input.language ?? 'pt';
+  const system = `${EXTRACTOR_SYSTEM}\n\n${languageDirective(lang)}`;
+
   const opts = {
     model: input.model,
     maxTokens: 3000,
@@ -42,7 +47,7 @@ export async function extractTestCase(input: ExtractInput): Promise<Result<Extra
   };
 
   const r = await input.connector.chat(
-    [{ role: 'system', content: EXTRACTOR_SYSTEM }, { role: 'user', content: user }],
+    [{ role: 'system', content: system }, { role: 'user', content: user }],
     opts,
   );
   if (!r.ok) return err(r.error);

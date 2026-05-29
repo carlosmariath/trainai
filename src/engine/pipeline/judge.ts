@@ -3,6 +3,7 @@ import type { Result } from '../result';
 import type { EngineError } from '../errors';
 import { ok, err } from '../result';
 import { JUDGE_SYSTEM, JUDGE_SCHEMA } from './prompts/judge';
+import { type Language, languageDirective } from './prompts/language';
 import type { JudgeResult, TranscriptTurn } from '../../main/db/repos/case-run-repo';
 import type { SuccessCriterion } from '../../main/db/repos/test-case-repo';
 
@@ -13,6 +14,7 @@ export type JudgeInput = {
   connector: LLMConnector;
   model: string;
   signal?: AbortSignal;
+  language?: Language;
 };
 
 function formatTranscript(t: TranscriptTurn[]): string {
@@ -26,6 +28,9 @@ export async function judge(input: JudgeInput): Promise<Result<JudgeResult, Engi
     `TRANSCRIPT:\n${formatTranscript(input.transcript)}`,
   ].join('\n\n');
 
+  const lang = input.language ?? 'pt';
+  const system = `${JUDGE_SYSTEM}\n\n${languageDirective(lang)}`;
+
   const opts = {
     model: input.model,
     maxTokens: 2000,
@@ -35,7 +40,7 @@ export async function judge(input: JudgeInput): Promise<Result<JudgeResult, Engi
   };
 
   const r = await input.connector.chat(
-    [{ role: 'system', content: JUDGE_SYSTEM }, { role: 'user', content: user }],
+    [{ role: 'system', content: system }, { role: 'user', content: user }],
     opts,
   );
   if (!r.ok) return err(r.error);
