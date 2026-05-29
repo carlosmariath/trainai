@@ -3,6 +3,13 @@ import { ipc } from '../../ipc/client';
 import { AuthForm } from './AuthForm';
 import { JsonPathPicker } from './JsonPathPicker';
 import type { TargetAgent } from '../../../shared/types';
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogBody, DialogFooter,
+  Tabs, TabsList, TabsTrigger, TabsContent,
+  Field, Input, Textarea, Button, Badge, ScrollArea,
+  Select, SelectTrigger, SelectContent, SelectItem, SelectValue,
+  toast,
+} from '@renderer/components/ui';
 
 const DEFAULT_HTTP = {
   url: '', method: 'POST' as const, headers: {} as Record<string, string>,
@@ -13,7 +20,7 @@ const DEFAULT_HTTP = {
 };
 
 export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent>; onClose: () => void }) {
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState('http');
   const [name, setName] = useState(initial.name ?? '');
   const [http, setHttp] = useState(initial.httpConfig ?? DEFAULT_HTTP);
   const [auth, setAuth] = useState(initial.authConfig ?? { type: 'none' as const });
@@ -23,11 +30,14 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
   async function testToken() {
     const r = await ipc.agents.testToken(auth);
     setTokenOk(r.ok);
-    if (!r.ok) alert('Token fetch failed: ' + r.error);
+    if (!r.ok) toast.error('Token fetch failed: ' + r.error);
+    else toast.success('Token fetched');
   }
   async function smokeTest() {
     const r = await ipc.agents.smokeTest(http, auth);
     setSmokeResult(r);
+    if (r?.ok) toast.success('Smoke test passed');
+    else toast.error('Smoke test failed');
   }
   async function save() {
     if (initial.id) await ipc.agents.update(initial.id, { name, httpConfig: http, authConfig: auth });
@@ -36,68 +46,124 @@ export function AgentWizard({ initial, onClose }: { initial: Partial<TargetAgent
   }
 
   return (
-    <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.7)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 100 }}>
-      <div style={{ background: 'var(--bg-2)', padding: 24, borderRadius: 8, width: 780, maxHeight: '90vh', overflow: 'auto', border: '1px solid var(--border)' }}>
-        <h2>{initial.id ? 'Edit' : 'New'} agent</h2>
-        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-          {['HTTP','Auth','Smoke','Map'].map((label, i) => (
-            <button key={label} onClick={() => setStep(i)} style={{ background: step === i ? 'var(--accent)' : 'var(--bg-3)', color: step === i ? '#000' : 'var(--fg)' }}>{i + 1}. {label}</button>
-          ))}
-        </div>
+    <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+      <DialogContent className="max-w-[780px]">
+        <DialogHeader>
+          <DialogTitle>{initial.id ? 'Edit' : 'New'} agent</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="flex flex-col gap-4">
+          <Tabs value={step} onValueChange={setStep}>
+            <TabsList>
+              <TabsTrigger value="http">1 HTTP</TabsTrigger>
+              <TabsTrigger value="auth">2 Auth</TabsTrigger>
+              <TabsTrigger value="smoke">3 Smoke</TabsTrigger>
+              <TabsTrigger value="map">4 Map</TabsTrigger>
+            </TabsList>
 
-        {step === 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-            <label>Name<input value={name} onChange={e => setName(e.target.value)} /></label>
-            <label>URL<input value={http.url} onChange={e => setHttp({ ...http, url: e.target.value })} /></label>
-            <label>Method<select value={http.method} onChange={e => setHttp({ ...http, method: e.target.value as any })}>
-              <option>POST</option><option>GET</option></select></label>
-            <label>Session mode<select value={http.sessionMode} onChange={e => setHttp({ ...http, sessionMode: e.target.value as any })}>
-              <option value="full_history">full_history</option><option value="session_id">session_id</option><option value="stateless">stateless</option></select></label>
-            <label>Body template<textarea value={http.bodyTemplate} onChange={e => setHttp({ ...http, bodyTemplate: e.target.value })} rows={6} style={{ fontFamily: 'monospace' }} /></label>
-            <label>Headers (JSON)
-              <textarea value={JSON.stringify(http.headers, null, 2)}
-                onChange={e => { try { setHttp({ ...http, headers: JSON.parse(e.target.value) }); } catch {} }}
-                rows={4} style={{ fontFamily: 'monospace' }} />
-            </label>
-            <label>Response text path (JSONPath)<input value={http.responseTextPath} onChange={e => setHttp({ ...http, responseTextPath: e.target.value })} placeholder="$.content[0].text" /></label>
-          </div>
-        )}
+            <TabsContent value="http" className="mt-4 flex flex-col gap-3">
+              <Field label="Name">
+                <Input value={name} onChange={e => setName(e.target.value)} />
+              </Field>
+              <Field label="URL">
+                <Input value={http.url} onChange={e => setHttp({ ...http, url: e.target.value })} />
+              </Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Method">
+                  <Select value={http.method} onValueChange={v => setHttp({ ...http, method: v as any })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="POST">POST</SelectItem>
+                      <SelectItem value="GET">GET</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Session mode">
+                  <Select value={http.sessionMode} onValueChange={v => setHttp({ ...http, sessionMode: v as any })}>
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="full_history">full_history</SelectItem>
+                      <SelectItem value="session_id">session_id</SelectItem>
+                      <SelectItem value="stateless">stateless</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              </div>
+              <Field label="Body template">
+                <Textarea mono rows={6} value={http.bodyTemplate} onChange={e => setHttp({ ...http, bodyTemplate: e.target.value })} />
+              </Field>
+              <Field label="Headers (JSON)">
+                <Textarea
+                  mono rows={4}
+                  value={JSON.stringify(http.headers, null, 2)}
+                  onChange={e => { try { setHttp({ ...http, headers: JSON.parse(e.target.value) }); } catch {} }}
+                />
+              </Field>
+              <Field label="Response text path (JSONPath)">
+                <Input value={http.responseTextPath} onChange={e => setHttp({ ...http, responseTextPath: e.target.value })} placeholder="$.content[0].text" />
+              </Field>
+            </TabsContent>
 
-        {step === 1 && (
-          <div>
-            <AuthForm value={auth} onChange={setAuth} />
-            {auth.type.startsWith('oauth2') && (
-              <button onClick={testToken} style={{ marginTop: 8 }}>Test fetch token</button>
-            )}
-            {tokenOk === true && <div style={{ color: 'var(--good)', marginTop: 6 }}>✓ Token fetched</div>}
-          </div>
-        )}
+            <TabsContent value="auth" className="mt-4 flex flex-col gap-3">
+              <AuthForm value={auth} onChange={setAuth} />
+              {auth.type.startsWith('oauth2') && (
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="secondary" onClick={testToken}>Test fetch token</Button>
+                  {tokenOk === true && <Badge variant="pass">Token fetched</Badge>}
+                </div>
+              )}
+            </TabsContent>
 
-        {step === 2 && (
-          <div>
-            <button onClick={smokeTest}>Send "hello, this is a smoke test"</button>
-            {smokeResult && (
-              <pre style={{ background: 'var(--bg-3)', padding: 8, borderRadius: 4, fontSize: 12, marginTop: 8, maxHeight: 280, overflow: 'auto' }}>
-                {JSON.stringify(smokeResult, null, 2)}
-              </pre>
-            )}
-          </div>
-        )}
+            <TabsContent value="smoke" className="mt-4 flex flex-col gap-3">
+              <div>
+                <Button size="sm" variant="secondary" onClick={smokeTest}>Send smoke test</Button>
+              </div>
+              {smokeResult && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center gap-2 text-xs text-fg-muted">
+                    <Badge variant={smokeResult.ok ? 'pass' : 'fail'}>{smokeResult.ok ? 'pass' : 'fail'}</Badge>
+                    {smokeResult.ok && (
+                      <>
+                        <span>status {smokeResult.value.status}</span>
+                        <span>{smokeResult.value.latencyMs}ms</span>
+                      </>
+                    )}
+                  </div>
+                  {smokeResult.ok ? (
+                    <ScrollArea className="max-h-[280px] rounded-md border border-border bg-surface-2">
+                      <pre className="p-2.5 font-mono text-xs text-fg">{JSON.stringify(smokeResult.value.response, null, 2)}</pre>
+                    </ScrollArea>
+                  ) : (
+                    <div className="text-xs text-fail">{String(smokeResult.error)}</div>
+                  )}
+                </div>
+              )}
+            </TabsContent>
 
-        {step === 3 && smokeResult?.ok && (
-          <div>
-            <p>Click a value in the response to set its JSONPath:</p>
-            <JsonPathPicker json={smokeResult.value.response} onPick={p => setHttp({ ...http, responseTextPath: p })} />
-            <div style={{ marginTop: 8 }}>Response path: <code>{http.responseTextPath}</code></div>
-            {smokeResult.value.extracted != null && <div style={{ color: 'var(--good)', marginTop: 6 }}>Extracted with current path: "{String(smokeResult.value.extracted).slice(0, 120)}"</div>}
-          </div>
-        )}
-
-        <div style={{ display: 'flex', gap: 8, marginTop: 16 }}>
-          <button onClick={save} disabled={!name || !http.url}>Save</button>
-          <button onClick={onClose}>Cancel</button>
-        </div>
-      </div>
-    </div>
+            <TabsContent value="map" className="mt-4 flex flex-col gap-3">
+              {smokeResult?.ok ? (
+                <>
+                  <p className="text-xs text-fg-muted">Click a value in the response to set its JSONPath:</p>
+                  <JsonPathPicker json={smokeResult.value.response} onPick={p => setHttp({ ...http, responseTextPath: p })} />
+                  <div className="text-xs text-fg-muted">
+                    Response path: <code className="font-mono text-fg">{http.responseTextPath}</code>
+                  </div>
+                  {smokeResult.value.extracted != null && (
+                    <div className="text-xs text-pass">
+                      Extracted with current path: "{String(smokeResult.value.extracted).slice(0, 120)}"
+                    </div>
+                  )}
+                </>
+              ) : (
+                <p className="text-xs text-fg-muted">Run the smoke test first to map the response path.</p>
+              )}
+            </TabsContent>
+          </Tabs>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button onClick={save} disabled={!name || !http.url}>Save</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
