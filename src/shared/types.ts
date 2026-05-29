@@ -5,6 +5,7 @@ export type { ConnectorConfig, ConnectorConfigInput } from '../main/db/repos/con
 export type { RunConfig, RunConfigInput } from '../main/db/repos/run-config-repo';
 export type { Run, RunStatus } from '../main/db/repos/run-repo';
 export type { CaseRun, TranscriptTurn, JudgeResult, CaseRunStatus } from '../main/db/repos/case-run-repo';
+export type { Language } from '../engine/pipeline/prompts/language';
 
 export type RunEvent =
   | { runId: string; kind: 'run_started' }

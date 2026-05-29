@@ -40,6 +40,10 @@ export const ipc = {
     write: (label: string, value: string) => inv<void>(IPC.SecretWrite, { label, value }),
     delete: (label: string) => inv<void>(IPC.SecretDelete, label),
   },
+  settings: {
+    get: (key: string) => inv<string | null>(IPC.SettingGet, key),
+    set: (key: string, value: string) => inv<void>(IPC.SettingSet, { key, value }),
+  },
   runs: {
     list: () => inv<Run[]>(IPC.RunList),
     get: (id: string) => inv<Run | null>(IPC.RunGet, id),

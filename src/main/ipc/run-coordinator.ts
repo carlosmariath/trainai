@@ -7,6 +7,7 @@ import { TargetAgentRepo } from '../db/repos/target-agent-repo';
 import { TestCaseRepo } from '../db/repos/test-case-repo';
 import { RunRepo } from '../db/repos/run-repo';
 import { CaseRunRepo } from '../db/repos/case-run-repo';
+import { AppSettingRepo } from '../db/repos/app-setting-repo';
 import { runBatch } from '../../engine/orchestrator';
 import { sendToTarget } from '../../engine/target/client';
 import { AuthResolver } from '../../engine/auth/resolver';
@@ -21,6 +22,7 @@ type CreateRunPayload = {
   judgeConnectorId: string;
   judgeModel: string;
   concurrency?: number;
+  language?: 'pt' | 'en';
 };
 
 const aborters = new Map<string, AbortController>();
@@ -59,6 +61,8 @@ export class RunCoordinator {
 
       const conns = new ConnectorConfigRepo(this.ctx.db);
       const cases = new TestCaseRepo(this.ctx.db);
+      const settingsRepo = new AppSettingRepo(this.ctx.db);
+      const language = payload.language ?? (settingsRepo.get('language') as ('pt' | 'en' | null)) ?? 'pt';
       const personaCfg = conns.findById(payload.personaConnectorId);
       const judgeCfg = conns.findById(payload.judgeConnectorId);
       if (!personaCfg) throw new Error(`connector ${payload.personaConnectorId} not found`);
@@ -93,6 +97,7 @@ export class RunCoordinator {
         judgeConnector: judge, judgeModel: payload.judgeModel,
         concurrency: payload.concurrency ?? 3,
         signal: abort.signal,
+        language,
         targetSendFor: () => async (history: Message[]) => {
           const auth = await authResolver.resolve(agentSnap.authConfig);
           const mergedHeaders = { ...auth.headers, ...agentSnap.httpConfig.headers };

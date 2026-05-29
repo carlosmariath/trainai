@@ -8,6 +8,7 @@ import { TargetAgentRepo, type TargetAgentInput } from '../db/repos/target-agent
 import { ConnectorConfigRepo, type ConnectorConfigInput } from '../db/repos/connector-config-repo';
 import { RunRepo } from '../db/repos/run-repo';
 import { CaseRunRepo } from '../db/repos/case-run-repo';
+import { AppSettingRepo } from '../db/repos/app-setting-repo';
 import { sendToTarget, probeTarget } from '../../engine/target/client';
 import { AuthResolver } from '../../engine/auth/resolver';
 import { parseConversation } from '../../engine/parsers';
@@ -21,6 +22,7 @@ export function registerIpcHandlers(ctx: AppContext): void {
   const conns = new ConnectorConfigRepo(ctx.db);
   const runs = new RunRepo(ctx.db);
   const caseRuns = new CaseRunRepo(ctx.db);
+  const settings = new AppSettingRepo(ctx.db);
 
   // Conversations
   ipcMain.handle(IPC.ConversationList, () => conv.list());
@@ -55,6 +57,10 @@ export function registerIpcHandlers(ctx: AppContext): void {
   ipcMain.handle(IPC.SecretWrite, (_e, { label, value }: { label: string; value: string }) =>
     ctx.secrets.write(label, value));
   ipcMain.handle(IPC.SecretDelete, (_e, label: string) => ctx.secrets.delete(label));
+
+  // Settings
+  ipcMain.handle(IPC.SettingGet, (_e, key: string) => settings.get(key));
+  ipcMain.handle(IPC.SettingSet, (_e, { key, value }: { key: string; value: string }) => settings.set(key, value));
 
   // Runs
   ipcMain.handle(IPC.RunList, () => runs.list());
@@ -131,9 +137,10 @@ export function registerIpcHandlers(ctx: AppContext): void {
     const cfg = conns.findById(p.connectorId);
     if (!cfg) throw new Error('connector not found');
     const llm = ctx.registry.instantiate(cfg.type, cfg.settings, ctx.secrets);
+    const language = (settings.get('language') as ('pt' | 'en') | null) ?? 'pt';
     const r = await extractTestCase({
       conversation: conversation.parsedTurns.map(t => ({ speaker: t.speaker as any, text: t.text })),
-      connector: llm, model: p.model, ...(p.hint ? { hint: p.hint } : {}),
+      connector: llm, model: p.model, language, ...(p.hint ? { hint: p.hint } : {}),
     });
     if (!r.ok) throw new Error(JSON.stringify(r.error));
     return cases.insert({

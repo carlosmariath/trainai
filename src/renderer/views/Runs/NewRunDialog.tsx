@@ -11,11 +11,13 @@ export function NewRunDialog({ onClose, onStarted }: { onClose: () => void; onSt
   const [pId, setPid] = useState(''); const [pModel, setPModel] = useState('claude-sonnet-4-6');
   const [jId, setJid] = useState(''); const [jModel, setJModel] = useState('claude-sonnet-4-6');
   const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [language, setLanguage] = useState<'pt' | 'en'>('pt');
 
   useEffect(() => {
     Promise.all([ipc.agents.list(), ipc.cases.list(), ipc.connectors.list()]).then(([a, c, cn]) => {
       setAgents(a); setCases(c); setConns(cn);
     });
+    ipc.settings.get('language').then(v => { if (v === 'en' || v === 'pt') setLanguage(v); });
   }, []);
 
   async function start() {
@@ -23,7 +25,7 @@ export function NewRunDialog({ onClose, onStarted }: { onClose: () => void; onSt
       name, targetAgentId: targetId, caseIds: [...picked],
       personaConnectorId: pId, personaModel: pModel,
       judgeConnectorId: jId, judgeModel: jModel,
-      concurrency: 3,
+      concurrency: 3, language,
     });
     await ipc.runs.start(id);
     onStarted(id);
@@ -47,6 +49,10 @@ export function NewRunDialog({ onClose, onStarted }: { onClose: () => void; onSt
           <select value={jId} onChange={e => setJid(e.target.value)}><option value="">—</option>{conns.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
           <input placeholder="model" value={jModel} onChange={e => setJModel(e.target.value)} />
         </fieldset>
+        <label>Idioma<select value={language} onChange={e => setLanguage(e.target.value as 'pt' | 'en')}>
+          <option value="pt">Português</option>
+          <option value="en">English</option>
+        </select></label>
         <h3>Cases</h3>
         <div style={{ maxHeight: 200, overflow: 'auto', border: '1px solid var(--border)', padding: 8, borderRadius: 4 }}>
           {cases.map(c => (

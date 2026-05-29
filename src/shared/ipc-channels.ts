@@ -38,6 +38,10 @@ export const IPC = {
   SecretList:  'secret:list',
   SecretWrite: 'secret:write',
   SecretDelete:'secret:delete',
+
+  // Settings
+  SettingGet: 'setting:get',
+  SettingSet: 'setting:set',
 } as const;
 
 export const EVT = {
