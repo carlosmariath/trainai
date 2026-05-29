@@ -7,8 +7,21 @@ export default defineConfig({
   plugins: [
     react(),
     electron({
-      main: { entry: 'src/main/index.ts' },
-      preload: { input: 'src/main/preload.ts' },
+      main: {
+        entry: path.resolve(__dirname, 'src/main/index.ts'),
+        vite: {
+          build: {
+            outDir: path.resolve(__dirname, 'dist/main'),
+            rollupOptions: {
+              external: ['keytar', 'better-sqlite3'],
+            },
+          },
+        },
+      },
+      preload: {
+        input: path.resolve(__dirname, 'src/main/preload.ts'),
+        vite: { build: { outDir: path.resolve(__dirname, 'dist/main') } },
+      },
       renderer: {},
     }),
   ],
